@@ -9,13 +9,11 @@ so there's nothing to check out.
 # 1. Copy this folder to the server and go into it
 cd setup
 
-# 2. Create the data folder (the app runs as user 1654)
-sudo mkdir -p ./data && sudo chown 1654:1654 ./data
-
-# 3. Build from GitHub and start it on port 1390
+# 2. Build from GitHub and start it on port 1390
+#    (the data folder is created and its permissions fixed automatically)
 docker compose up -d --build
 
-# 4. Create your account (there is no sign-up page). Asks for a username and password.
+# 3. Create your account (there is no sign-up page). Asks for a username and password.
 ./add-user.sh
 ```
 

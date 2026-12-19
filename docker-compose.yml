@@ -12,6 +12,5 @@ services:
       - TimeZone=America/New_York
     volumes:
       # Host folder : container data dir. Change the left side to where you want the data on the host.
-      # The container runs as UID 1654 ("app"), so the host folder must be writable by it:
-      #   sudo mkdir -p ./data && sudo chown 1654:1654 ./data
+      # Created if missing; the container makes it writable for its "app" user (UID 1654) on startup.
       - ./data:/data

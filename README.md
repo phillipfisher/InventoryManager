@@ -7,10 +7,10 @@ Production URL: https://inventory.sournerd.com
 ## Run with Docker
 
 ```sh
-mkdir -p data && sudo chown 1654:1654 data   # container runs as UID 1654 ("app")
 docker compose up -d --build
 ```
 
+- The `data` folder is created if missing; on startup the container makes it writable for its non-root `app` user (UID 1654), then runs the app as that user.
 - The app listens on port **8080**. Put a reverse proxy (Caddy, nginx, Traefik…) in front for HTTPS.
 - Everything persistent lives in the container's **`/data`** folder (mapped to `./data` on the host):
   `inventory.db` (SQLite), `photos/`, and `keys/` (sign-in cookie keys).

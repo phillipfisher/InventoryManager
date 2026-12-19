@@ -26,11 +26,14 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 
 COPY --from=build /app/publish .
 
+# Startup script fixes /data ownership (as root), then runs the app as the non-root "app" user.
 # Account management is server-side only:
 #   docker exec -it inventory-manager inventory-user add <username>
-RUN printf '#!/bin/sh\nexec dotnet /app/InventoryManager.dll user "$@"\n' > /usr/local/bin/inventory-user \
- && chmod 755 /usr/local/bin/inventory-user
+COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY docker/inventory-user.sh /usr/local/bin/inventory-user
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh /usr/local/bin/inventory-user \
+ && chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/inventory-user
 
-USER $APP_UID
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "InventoryManager.dll"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["dotnet", "InventoryManager.dll"]
