@@ -15,8 +15,8 @@ sudo mkdir -p ./data && sudo chown 1654:1654 ./data
 # 3. Build from GitHub and start it on port 1390
 docker compose up -d --build
 
-# 4. Create your account (there is no sign-up page)
-docker exec -it inventory-manager inventory-user add yourname
+# 4. Create your account (there is no sign-up page). Asks for a username and password.
+./add-user.sh
 ```
 
 Then open `http://<server>:1390`, or point your reverse proxy for `inventory.sournerd.com` at port 1390.
@@ -39,6 +39,13 @@ This pulls the latest `main` from GitHub, rebuilds and restarts. Your data stays
 | `TIME_ZONE` | Time zone used to show dates |
 
 ## Accounts
+
+```bash
+./add-user.sh          # asks for username, optional display name, and password
+./change-password.sh   # asks for username and new password; signs them out elsewhere
+```
+
+Other account commands:
 
 ```bash
 docker exec -it inventory-manager inventory-user list
