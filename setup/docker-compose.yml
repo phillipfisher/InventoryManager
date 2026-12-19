@@ -20,6 +20,12 @@ services:
       - TimeZone=${TIME_ZONE}
     volumes:
       - ${DATA_DIR}:/data
+    # Keep container logs from growing forever: 3 files of 10 MB at most.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
       interval: 30s

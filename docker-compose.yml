@@ -10,6 +10,12 @@ services:
       - ASPNETCORE_ENVIRONMENT=Production
       # Time zone used to display dates (IANA id)
       - TimeZone=America/New_York
+    # Keep container logs from growing forever: 3 files of 10 MB at most.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       # Host folder : container data dir. Change the left side to where you want the data on the host.
       # Created if missing; the container makes it writable for its "app" user (UID 1654) on startup.
