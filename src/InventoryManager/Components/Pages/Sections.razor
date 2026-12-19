@@ -1,0 +1,163 @@
+@page "/sections"
+@page "/sections/{Kind}/{Key}"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>@Title · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>@Title</h1>
+    @if (Kind is null)
+    {
+        <a class="btn btn-primary" href="sections/edit/new"><Icon Name="plus" Size="18" /> <span>Add section</span></a>
+    }
+    else if (customSection is not null)
+    {
+        <a class="btn btn-outline-primary" href="sections/edit/@customSection.Id">Edit</a>
+    }
+</div>
+
+@if (Kind is not null)
+{
+    <p class="muted small"><a href="sections">Sections</a> › @Title@(customSection is null ? "" : " · " + SectionRules.Describe(customSection))</p>
+    @if (rows is not null)
+    {
+        <ProductTable Rows="Filtered.Select(ChartRow.From).ToList()" EmptyText="Nothing here right now." />
+    }
+}
+else if (rows is not null)
+{
+    <h2 class="section-title mt-0">By price</h2>
+    <ul class="list-card card-surface">
+        @foreach (var top in PriceBands())
+        {
+            <li><a class="list-link" href="sections/price/@top">
+                <span class="sec-icon"><Icon Name="cash" Size="20" /></span>
+                <span class="strong">@BandLabel(top)</span>
+                <span class="muted small ms-auto">@Items(rows.Count(r => BandTop(r.Price) == top))</span>
+                <Icon Name="chevron" Size="18" Class="chev ms-0" />
+            </a></li>
+        }
+        @foreach (var s in custom.Where(c => c.Rule == SectionRule.PriceRange)) { @CustomItem(s) }
+    </ul>
+
+    <h2 class="section-title">By stock</h2>
+    <ul class="list-card card-surface">
+        @foreach (var b in StockBuckets)
+        {
+            <li><a class="list-link" href="sections/stock/@b.Key">
+                <span class="sec-icon"><Icon Name="layers" Size="20" /></span>
+                <span class="strong">@b.Label</span>
+                <span class="muted small ms-auto">@Items(rows.Count(r => b.Match(r.InStock)))</span>
+                <Icon Name="chevron" Size="18" Class="chev ms-0" />
+            </a></li>
+        }
+        @foreach (var s in custom.Where(c => c.Rule == SectionRule.StockRange)) { @CustomItem(s) }
+    </ul>
+
+    <h2 class="section-title">My sections</h2>
+    var other = custom.Where(c => c.Rule is not (SectionRule.PriceRange or SectionRule.StockRange)).ToList();
+    @if (other.Count == 0)
+    {
+        <div class="card-surface empty-note">
+            Make your own sections — a grams range, a filament type, or products you pick by hand.
+            <div class="mt-2"><a class="btn btn-outline-primary btn-sm" href="sections/edit/new">Add section</a></div>
+        </div>
+    }
+    else
+    {
+        <ul class="list-card card-surface">
+            @foreach (var s in other) { @CustomItem(s) }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter] public string? Kind { get; set; }
+    [Parameter] public string? Key { get; set; }
+
+    private record Bucket(string Key, string Label, Func<int, bool> Match);
+
+    private static readonly Bucket[] StockBuckets =
+    [
+        new("out", "Out of stock (0)", n => n <= 0),
+        new("1-5", "1 – 5 in stock", n => n is >= 1 and <= 5),
+        new("6-10", "6 – 10 in stock", n => n is >= 6 and <= 10),
+        new("11-25", "11 – 25 in stock", n => n is >= 11 and <= 25),
+        new("26+", "26+ in stock", n => n >= 26),
+    ];
+
+    private List<ProductSummary>? rows;
+    private List<Section> custom = [];
+    private Section? customSection;
+
+    // Price sections are $5 bands: $0–$5, $5–$10, $10–$15 … A price on a boundary goes in the lower band.
+    private const int BandSize = 5;
+
+    private static int BandTop(decimal price) =>
+        Math.Max(BandSize, (int)Math.Ceiling(price / BandSize) * BandSize);
+
+    private static string BandLabel(int top) => $"${top - BandSize}–${top}";
+
+    private static string Items(int n) => n == 1 ? "1 item" : $"{n} items";
+
+    /// <summary>Every band from $0–$5 up to the one holding the highest price, so the ranges are continuous.</summary>
+    private IEnumerable<int> PriceBands()
+    {
+        var max = rows is { Count: > 0 } ? rows.Max(r => BandTop(r.Price)) : BandSize;
+        for (var top = BandSize; top <= max; top += BandSize) yield return top;
+    }
+
+    private int? loadedFor;
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = HashCode.Combine(Kind, Key);
+        if (loadedFor != key) { loadedFor = key; await LoadAsync(); }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        rows = await Inventory.GetSummariesAsync(); // sections include every active product
+        await using var db = await DbFactory.CreateDbContextAsync();
+        custom = await db.Sections.AsNoTracking().Include(s => s.FilamentType).Include(s => s.Products)
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync();
+        customSection = Kind == "custom" && int.TryParse(Key, out var id) ? custom.FirstOrDefault(c => c.Id == id) : null;
+    }
+
+    private string Title => Kind switch
+    {
+        "price" when int.TryParse(Key, out var top) => $"Price {BandLabel(top)}",
+        "stock" => StockBuckets.FirstOrDefault(b => b.Key == Key)?.Label ?? "Stock",
+        "custom" => customSection?.Name ?? "Section",
+        _ => "Sections",
+    };
+
+    private List<ProductSummary> Filtered => Kind switch
+    {
+        "price" when int.TryParse(Key, out var top) => rows!.Where(r => BandTop(r.Price) == top).ToList(),
+        "stock" when StockBuckets.FirstOrDefault(b => b.Key == Key) is { } b => rows!.Where(r => b.Match(r.InStock)).ToList(),
+        "custom" when customSection is not null => rows!.Where(r => SectionRules.Matches(customSection, r)).ToList(),
+        _ => [],
+    };
+
+    private RenderFragment CustomItem(Section s) => __builder =>
+    {
+        <li @key="s.Id"><a class="list-link" href="sections/custom/@s.Id">
+            @if (s.PhotoFileName is not null)
+            {
+                <ProductPhoto FileName="@s.PhotoFileName" Size="36" />
+            }
+            else
+            {
+                <span class="sec-icon custom"><Icon Name="grid" Size="20" /></span>
+            }
+            <span class="d-flex flex-column">
+                <span class="strong">@s.Name</span>
+                <span class="muted small">@SectionRules.Describe(s)</span>
+            </span>
+            <span class="muted small ms-auto">@Items(rows!.Count(r => SectionRules.Matches(s, r)))</span>
+            <Icon Name="chevron" Size="18" Class="chev ms-0" />
+        </a></li>
+    };
+}

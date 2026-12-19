@@ -1,0 +1,79 @@
+@* Minimal inline SVG icon set (stroke icons, 24x24 grid). *@
+<svg class="icon @Class" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    @switch (Name)
+    {
+        case "home":
+            <path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+            break;
+        case "box":
+            <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" />
+            break;
+        case "plus":
+            <path d="M12 5v14M5 12h14" />
+            break;
+        case "minus":
+            <path d="M5 12h14" />
+            break;
+        case "search":
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            break;
+        case "trash":
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3" />
+            break;
+        case "x":
+            <path d="M18 6 6 18M6 6l12 12" />
+            break;
+        case "cash":
+            <rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />
+            break;
+        case "camera":
+            <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" />
+            break;
+        case "check":
+            <path d="m5 12 5 5 9-10" />
+            break;
+        case "chart":
+            <path d="M3 3v18h18" /><path d="M7 15v-4M11 15V8M15 15v-6M19 15v-2" />
+            break;
+        case "folder":
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+            break;
+        case "grid":
+            <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
+            break;
+        case "sum":
+            <path d="M18 5H6l6 7-6 7h12" />
+            break;
+        case "clock":
+            <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+            break;
+        case "receipt":
+            <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z" /><path d="M9 8h6M9 12h6" />
+            break;
+        case "spool":
+            <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /><path d="M12 3v6M12 15v6" />
+            break;
+        case "more":
+            <circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" />
+            break;
+        case "chevron":
+            <path d="m9 6 6 6-6 6" />
+            break;
+        case "user":
+            <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
+            break;
+        case "logout":
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" />
+            break;
+        case "layers":
+            <path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public int Size { get; set; } = 22;
+    [Parameter] public string? Class { get; set; }
+}

@@ -1,0 +1,191 @@
+@page "/log"
+@inherits LivePage
+@inject NavigationManager Nav
+
+<PageTitle>Log · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>Log</h1>
+</div>
+
+<div class="segmented mb-3" role="tablist">
+    @foreach (var t in Enum.GetValues<TransactionType>())
+    {
+        <button type="button" class="@(type == t ? "on" : "")" @onclick="() => SetType(t)">@TxBadge.Label(t)</button>
+    }
+</div>
+<p class="muted small">@Hint</p>
+
+@if (products is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (products.Count == 0)
+{
+    <div class="card-surface empty-note">No products yet. <a href="products/new">Add one first.</a></div>
+}
+else
+{
+    <div class="card-surface form-card">
+        <ul class="lines">
+            @for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                var idx = i;
+                var s = line.ProductId is int pid ? products.FirstOrDefault(p => p.Id == pid) : null;
+                <li class="line" @key="line">
+                    <div class="line-product">
+                        <ProductPhoto FileName="@s?.Product.PhotoFileName" Size="44" />
+                        <div class="flex-grow-1 min-w-0">
+                            <select class="form-select" value="@line.ProductId" @onchange="e => OnProductChanged(line, e)">
+                                <option value="">— choose product —</option>
+                                @foreach (var p in products)
+                                {
+                                    <option value="@p.Id">@p.Name (@p.InStock in stock)</option>
+                                }
+                            </select>
+                        </div>
+                        @if (lines.Count > 1)
+                        {
+                            <button type="button" class="btn btn-icon btn-link muted" title="Remove" @onclick="() => lines.RemoveAt(idx)"><Icon Name="x" Size="18" /></button>
+                        }
+                    </div>
+                    <div class="line-values">
+                        <div class="stepper">
+                            <button type="button" class="btn btn-light btn-icon" @onclick="() => line.Quantity = Step(line.Quantity, -1)"><Icon Name="minus" Size="18" /></button>
+                            <input type="number" class="form-control" inputmode="@(type == TransactionType.Adjustment ? "text" : "numeric")" @bind="line.Quantity" />
+                            <button type="button" class="btn btn-light btn-icon" @onclick="() => line.Quantity = Step(line.Quantity, 1)"><Icon Name="plus" Size="18" /></button>
+                        </div>
+                        @if (type == TransactionType.Sold)
+                        {
+                            <div class="price">
+                                <span class="muted small">each $</span>
+                                <input type="number" class="form-control" step="0.01" inputmode="decimal" @bind="line.UnitPrice" />
+                            </div>
+                        }
+                    </div>
+                    @if (s is not null && OutgoingTypes.Contains(type) && line.Quantity > s.InStock)
+                    {
+                        <div class="small text-warning-emphasis">Only @s.InStock in stock.</div>
+                    }
+                </li>
+            }
+        </ul>
+
+        <button type="button" class="btn btn-outline-secondary w-100 mt-2" @onclick="AddLine"><Icon Name="plus" Size="18" /> <span>Add another product</span></button>
+
+        <div class="form-grid mt-3">
+            <div>
+                <label class="form-label" for="when">When</label>
+                <input id="when" type="datetime-local" class="form-control" @bind="when" />
+            </div>
+            <div>
+                <label class="form-label" for="note">Note</label>
+                <input id="note" class="form-control" placeholder="Optional" @bind="note" />
+            </div>
+        </div>
+
+        @if (type == TransactionType.Sold && Total > 0)
+        {
+            <div class="total-line">Total <strong>@Fmt.Money(Total)</strong></div>
+        }
+
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+        @if (saved is not null) { <div class="alert alert-success mt-3 mb-0">@saved</div> }
+
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary btn-lg w-100" disabled="@saving" @onclick="SaveAsync">Save @TxBadge.Label(type).ToLowerInvariant()</button>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "type")] public string? TypeParam { get; set; }
+    [SupplyParameterFromQuery(Name = "product")] public int? ProductParam { get; set; }
+
+    private sealed class Line
+    {
+        public int? ProductId { get; set; }
+        public int Quantity { get; set; } = 1;
+        public decimal? UnitPrice { get; set; }
+    }
+
+    private static readonly TransactionType[] OutgoingTypes = [TransactionType.Sold, TransactionType.GivenAway, TransactionType.Discarded];
+
+    private TransactionType type = TransactionType.Made;
+    private List<ProductSummary>? products;
+    private List<Line> lines = [new()];
+    private DateTime when = Fmt.NowLocal;
+    private string? note, error, saved;
+    private bool saving;
+
+    private string Hint => type switch
+    {
+        TransactionType.Made => "Printed something? Add what you made — it goes into stock.",
+        TransactionType.Sold => "Record a sale. Price defaults to the product's price; change it if you sold for less or more.",
+        TransactionType.GivenAway => "Gave something away for free. Removes it from stock.",
+        TransactionType.Discarded => "Threw out something that was in stock (broken, damaged). Removes it from stock.",
+        TransactionType.FailedPrint => "A print failed. Counts the filament it used; doesn't change stock or total made.",
+        _ => "Fix a count. Use a positive number to add stock, negative to remove.",
+    };
+
+    private decimal Total => lines.Where(l => l.ProductId is not null).Sum(l => l.Quantity * (l.UnitPrice ?? 0));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Enum.TryParse<TransactionType>(TypeParam, true, out var t)) type = t;
+        await base.OnInitializedAsync();
+        if (ProductParam is int pid && products!.Any(p => p.Id == pid))
+        {
+            lines[0].ProductId = pid;
+            lines[0].UnitPrice = products!.First(p => p.Id == pid).Price;
+        }
+    }
+
+    protected override async Task LoadAsync() => products = await Inventory.GetSummariesAsync();
+
+    private void SetType(TransactionType t)
+    {
+        type = t;
+        saved = error = null;
+        if (t != TransactionType.Adjustment)
+            foreach (var l in lines) l.Quantity = Math.Max(1, Math.Abs(l.Quantity));
+    }
+
+    private int Step(int q, int delta)
+    {
+        var next = q + delta;
+        if (type != TransactionType.Adjustment && next < 1) next = 1;
+        if (type == TransactionType.Adjustment && next == 0) next += delta;
+        return next;
+    }
+
+    private void OnProductChanged(Line line, ChangeEventArgs e)
+    {
+        line.ProductId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        line.UnitPrice = products?.FirstOrDefault(p => p.Id == line.ProductId)?.Price;
+    }
+
+    private void AddLine() => lines.Add(new Line());
+
+    private async Task SaveAsync()
+    {
+        error = saved = null;
+        var valid = lines.Where(l => l.ProductId is not null && l.Quantity != 0).ToList();
+        if (valid.Count == 0) { error = "Choose at least one product and quantity."; return; }
+
+        saving = true;
+        try
+        {
+            await Inventory.RecordAsync(type, Fmt.ToUtc(when), note,
+                valid.Select(l => new InventoryService.LineInput(l.ProductId!.Value, l.Quantity, l.UnitPrice)));
+            var count = valid.Sum(l => Math.Abs(l.Quantity));
+            saved = $"Saved: {TxBadge.Label(type).ToLowerInvariant()} {count} item{(count == 1 ? "" : "s")}.";
+            lines = [new()];
+            note = null;
+            when = Fmt.NowLocal;
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+}

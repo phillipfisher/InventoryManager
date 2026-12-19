@@ -1,0 +1,27 @@
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+}
+
+    .sidebar-nav ::deep .sidebar-link {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        padding: .6rem .75rem;
+        border-radius: 10px;
+        color: var(--text-muted);
+        font-weight: 500;
+        text-decoration: none;
+        transition: background-color .15s, color .15s;
+    }
+
+        .sidebar-nav ::deep .sidebar-link:hover {
+            background: var(--surface-2);
+            color: var(--text);
+        }
+
+        .sidebar-nav ::deep .sidebar-link.active {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }

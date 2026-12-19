@@ -1,0 +1,147 @@
+@page "/expenses"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>Expenses · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>Expenses</h1>
+    @if (edit is null)
+    {
+        <button class="btn btn-primary" @onclick="() => StartEdit(null)"><Icon Name="plus" Size="18" /> <span>Add</span></button>
+    }
+</div>
+<p class="muted small">Money spent on filament, printers, parts, packaging and anything else.</p>
+
+@if (edit is not null)
+{
+    <div class="card-surface form-card mb-3">
+        <div class="form-grid">
+            <div class="span-2">
+                <label class="form-label" for="edesc">What did you buy?</label>
+                <input id="edesc" class="form-control" placeholder="e.g. 3 spools PLA Black" @bind="edit.Description" />
+            </div>
+            <div>
+                <label class="form-label" for="eamt">Amount ($)</label>
+                <input id="eamt" type="number" step="0.01" inputmode="decimal" class="form-control" @bind="edit.Amount" />
+            </div>
+            <div>
+                <label class="form-label" for="ecat">Category</label>
+                <select id="ecat" class="form-select" @bind="edit.Category">
+                    @foreach (var c in Enum.GetValues<ExpenseCategory>())
+                    {
+                        <option value="@c">@c</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="edate">Date</label>
+                <input id="edate" type="date" class="form-control" @bind="edit.Date" />
+            </div>
+            <div>
+                <label class="form-label" for="enote">Note</label>
+                <input id="enote" class="form-control" placeholder="Optional" @bind="edit.Note" />
+            </div>
+        </div>
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+        <div class="form-actions">
+            @if (edit.Id != 0)
+            {
+                <button class="btn btn-link text-danger me-auto" @onclick="DeleteAsync">Delete</button>
+            }
+            <button class="btn btn-outline-secondary" @onclick="() => edit = null">Cancel</button>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+}
+
+<div class="card-surface total-bar">
+    <span class="muted">Total spent</span>
+    <strong>@Fmt.Money(items.Sum(e => e.Amount))</strong>
+</div>
+
+@if (items.Count == 0)
+{
+    <div class="card-surface empty-note">No expenses yet.</div>
+}
+else
+{
+    <ul class="list-card card-surface">
+        @foreach (var e in items)
+        {
+            <li @key="e.Id">
+                <button class="list-link w-100 border-0 bg-transparent text-start" @onclick="() => StartEdit(e)">
+                    <Icon Name="receipt" />
+                    <span class="flex-grow-1 min-w-0">
+                        <span class="strong d-block text-truncate">@e.Description</span>
+                        <span class="muted small">@Fmt.Date(e.OccurredUtc) · @e.Category@(e.CreatedBy is null ? "" : " · " + e.CreatedBy.Label)</span>
+                    </span>
+                    <span class="strong">@Fmt.Money(e.Amount)</span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private sealed class EditModel
+    {
+        public int Id { get; set; }
+        public string Description { get; set; } = "";
+        public decimal? Amount { get; set; }
+        public ExpenseCategory Category { get; set; } = ExpenseCategory.Filament;
+        public DateOnly Date { get; set; } = DateOnly.FromDateTime(Fmt.NowLocal);
+        public string? Note { get; set; }
+    }
+
+    private List<Expense> items = [];
+    private EditModel? edit;
+    private string? error;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        items = await db.Expenses.AsNoTracking().Include(e => e.CreatedBy).OrderByDescending(e => e.OccurredUtc).ThenByDescending(e => e.Id).ToListAsync();
+    }
+
+    private void StartEdit(Expense? e)
+    {
+        error = null;
+        edit = e is null ? new EditModel() : new EditModel
+        {
+            Id = e.Id, Description = e.Description, Amount = e.Amount, Category = e.Category,
+            Date = DateOnly.FromDateTime(Fmt.ToLocal(e.OccurredUtc)), Note = e.Note,
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(edit!.Description)) { error = "Describe what you bought."; return; }
+        if (edit.Amount is not > 0) { error = "Enter an amount."; return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var e = edit.Id == 0 ? db.Expenses.Add(new Expense()).Entity : await db.Expenses.FirstAsync(x => x.Id == edit.Id);
+        e.Description = edit.Description.Trim();
+        e.Amount = edit.Amount.Value;
+        e.Category = edit.Category;
+        e.OccurredUtc = Fmt.ToUtc(edit.Date.ToDateTime(new TimeOnly(12, 0)));
+        e.Note = string.IsNullOrWhiteSpace(edit.Note) ? null : edit.Note.Trim();
+        await db.SaveChangesAsync();
+        edit = null;
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == edit!.Id);
+        if (e is not null)
+        {
+            e.DeletedUtc = DateTime.UtcNow; // soft delete keeps the audit trail
+            await db.SaveChangesAsync();
+        }
+        edit = null;
+        await Notifier.NotifyAsync();
+    }
+}

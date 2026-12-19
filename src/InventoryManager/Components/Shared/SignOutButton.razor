@@ -1,0 +1,11 @@
+@* Plain HTML form post (works from interactive components) to the /logout endpoint. *@
+<form method="post" action="logout" class="@Class">
+    <AntiforgeryToken />
+    <button type="submit" class="@ButtonClass">@ChildContent</button>
+</form>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string ButtonClass { get; set; } = "btn btn-link";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

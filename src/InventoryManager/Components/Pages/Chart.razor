@@ -1,0 +1,24 @@
+@page "/chart"
+@inherits LivePage
+
+<PageTitle>Chart · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>Chart</h1>
+    <a class="btn btn-primary" href="products/new"><Icon Name="plus" Size="18" /> <span>Add product</span></a>
+</div>
+
+@if (rows is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <ProductTable Rows="rows" EmptyText="No products yet. Add your first one." />
+}
+
+@code {
+    private List<ChartRow>? rows;
+
+    protected override async Task LoadAsync() => rows = (await Inventory.GetMainChartAsync()).Rows;
+}

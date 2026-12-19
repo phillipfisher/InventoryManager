@@ -1,0 +1,123 @@
+.header-actions {
+    display: flex;
+    gap: .5rem;
+}
+
+.mini-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .5rem;
+    margin-bottom: 1rem;
+}
+
+    .mini-stats > div {
+        display: flex;
+        flex-direction: column;
+        padding: .6rem .75rem;
+    }
+
+    .mini-stats span {
+        font-size: .75rem;
+    }
+
+    .mini-stats strong {
+        font-size: 1.15rem;
+    }
+
+@media (max-width: 480px) {
+    .mini-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.photo-field {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.readout {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    font-weight: 700;
+}
+
+.history {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .history li {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        padding: .6rem 1rem;
+    }
+
+        .history li + li {
+            border-top: 1px solid var(--border);
+        }
+
+.existing-picker {
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.placement {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    padding-top: .25rem;
+}
+
+.check-row {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .check-row ::deep .form-check-input,
+    .check-row .form-check-input {
+        width: 1.4rem;
+        height: 1.4rem;
+        margin: 0;
+    }
+
+/* ▲/▼ steppers on the product's counts */
+.stepper-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem;
+    margin-top: .15rem;
+}
+
+.step-btn {
+    all: unset;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--accent);
+    font-size: .8rem;
+    user-select: none;
+}
+
+    .step-btn:active {
+        background: var(--accent-soft);
+    }
+
+    .step-btn[disabled] {
+        opacity: .5;
+        cursor: default;
+    }

@@ -1,0 +1,98 @@
+@page "/categories"
+@page "/categories/{Id:int}"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>@(current?.Name ?? "Categories") · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>@(current?.Name ?? "Categories")</h1>
+    @if (current is null)
+    {
+        <a class="btn btn-outline-primary" href="settings/categories">Manage</a>
+    }
+    else
+    {
+        <a class="btn btn-primary" href="products/new?category=@current.Id"><Icon Name="plus" Size="18" /> <span>Add product</span></a>
+    }
+</div>
+
+<p class="muted small">
+    <a href="categories">Categories</a>
+    @foreach (var a in ancestors)
+    {
+        <span> › </span><a href="categories/@a.Id">@a.Name</a>
+    }
+</p>
+
+@if (current is null && children.Count > 0)
+{
+    <ul class="list-card card-surface mb-3">
+        @foreach (var c in children)
+        {
+            <li @key="c.Id">
+                <a class="list-link" href="categories/@c.Id">
+                    @if (c.PhotoFileName is not null)
+                    {
+                        <ProductPhoto FileName="@c.PhotoFileName" Size="40" />
+                    }
+                    else
+                    {
+                        <Icon Name="folder" />
+                    }
+                    <span class="strong">@c.Name</span>
+                    <span class="muted small ms-auto">@CountFor(c.Id) items</span>
+                    <Icon Name="chevron" Size="18" Class="chev ms-0" />
+                </a>
+            </li>
+        }
+    </ul>
+}
+else if (current is null)
+{
+    <div class="card-surface empty-note">No categories yet. <a href="settings/categories">Create some in Settings.</a></div>
+}
+
+@if (current is not null && rows is not null)
+{
+    <ProductTable Rows="rows" EmptyText="No products in this category yet." />
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private List<Category> all = [];
+    private Category? current;
+    private List<Category> children = [];
+    private List<Category> ancestors = [];
+    private List<ChartRow>? rows;
+    private Dictionary<int, int> directCounts = [];
+
+    private int? loadedId = -1;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId != Id) { loadedId = Id; await LoadAsync(); }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        all = await db.Categories.AsNoTracking().ToListAsync();
+        directCounts = await db.Products.Where(p => p.CategoryId != null && !p.IsArchived)
+            .GroupBy(p => p.CategoryId!.Value).Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N);
+
+        current = Id is int id ? all.FirstOrDefault(c => c.Id == id) : null;
+        children = all.Where(c => c.ParentId == current?.Id)
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        ancestors = [];
+        for (var c = current; c is not null; c = all.FirstOrDefault(x => x.Id == c.ParentId)) ancestors.Insert(0, c);
+        if (ancestors.Count > 0) ancestors.RemoveAt(ancestors.Count - 1);
+
+        rows = current is null ? null : await Inventory.GetCategoryChartAsync(current.Id);
+    }
+
+    private int CountFor(int id) => CategoryTree.Subtree(all, id).Sum(x => directCounts.GetValueOrDefault(x));
+}

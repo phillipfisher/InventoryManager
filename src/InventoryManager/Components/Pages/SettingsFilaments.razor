@@ -1,0 +1,147 @@
+@page "/settings/filaments"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>Filament types · Settings</PageTitle>
+
+<div class="page-header">
+    <h1>Filament types</h1>
+    @if (edit is null)
+    {
+        <button class="btn btn-primary" @onclick="() => StartEdit(null)"><Icon Name="plus" Size="18" /> <span>Add</span></button>
+    }
+</div>
+<p class="muted small"><a href="settings">Settings</a> › Filament types. Cost per gram is used to estimate what each print costs.</p>
+
+@if (edit is not null)
+{
+    <div class="card-surface form-card mb-3">
+        <h2 class="h6 fw-bold mb-3">@(edit.Id == 0 ? "New filament type" : "Edit filament type")</h2>
+        <div class="form-grid">
+            <div class="span-2">
+                <label class="form-label" for="fname">Name</label>
+                <input id="fname" class="form-control" placeholder="e.g. PLA Black" @bind="edit.Name" autocomplete="off" />
+            </div>
+            <div>
+                <label class="form-label" for="spoolprice">Spool price ($)</label>
+                <input id="spoolprice" type="number" step="0.01" inputmode="decimal" class="form-control" @bind="edit.SpoolPrice" @bind:after="Recalc" />
+            </div>
+            <div>
+                <label class="form-label" for="spoolgrams">Spool weight (g)</label>
+                <input id="spoolgrams" type="number" step="1" inputmode="numeric" class="form-control" @bind="edit.SpoolGrams" @bind:after="Recalc" />
+            </div>
+            <div>
+                <label class="form-label" for="cpg">Cost per gram ($)</label>
+                <input id="cpg" type="number" step="0.0001" inputmode="decimal" class="form-control" @bind="edit.CostPerGram" />
+                <div class="small muted mt-1">Filled from spool price ÷ weight, or type it directly.</div>
+            </div>
+            <div>
+                <label class="form-label" for="fnotes">Notes</label>
+                <input id="fnotes" class="form-control" placeholder="Brand, color…" @bind="edit.Notes" />
+            </div>
+        </div>
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+        <div class="form-actions">
+            @if (edit.Id != 0)
+            {
+                <button class="btn btn-link text-danger me-auto" @onclick="DeleteAsync">Delete</button>
+            }
+            <button class="btn btn-outline-secondary" @onclick="() => edit = null">Cancel</button>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+}
+
+@if (items.Count == 0)
+{
+    <div class="card-surface empty-note">No filament types yet.</div>
+}
+else
+{
+    <ul class="list-card card-surface">
+        @foreach (var f in items)
+        {
+            <li @key="f.Id">
+                <button class="list-link w-100 border-0 bg-transparent text-start" @onclick="() => StartEdit(f)">
+                    <Icon Name="spool" />
+                    <span class="flex-grow-1">
+                        <span class="strong d-block">@f.Name</span>
+                        @if (!string.IsNullOrEmpty(f.Notes)) { <span class="muted small">@f.Notes</span> }
+                    </span>
+                    <span class="text-end">
+                        <span class="d-block strong">@Fmt.Money(f.CostPerGram * 1000)/kg</span>
+                        <span class="muted small">@f.CostPerGram.ToString("0.####")/g · @f.Products.Count products</span>
+                    </span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private sealed class EditModel
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public decimal? SpoolPrice { get; set; }
+        public decimal? SpoolGrams { get; set; } = 1000;
+        public decimal CostPerGram { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    private List<FilamentType> items = [];
+    private EditModel? edit;
+    private string? error;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        items = await db.FilamentTypes.AsNoTracking().Include(f => f.Products).OrderBy(f => f.Name).ToListAsync();
+    }
+
+    private void StartEdit(FilamentType? f)
+    {
+        error = null;
+        edit = f is null
+            ? new EditModel()
+            : new EditModel { Id = f.Id, Name = f.Name, CostPerGram = f.CostPerGram, Notes = f.Notes, SpoolGrams = 1000, SpoolPrice = Math.Round(f.CostPerGram * 1000, 2) };
+    }
+
+    private void Recalc()
+    {
+        if (edit is { SpoolPrice: > 0, SpoolGrams: > 0 })
+            edit.CostPerGram = Math.Round(edit.SpoolPrice.Value / edit.SpoolGrams.Value, 5);
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        var name = edit!.Name.Trim();
+        if (name.Length == 0) { error = "Enter a name."; return; }
+        if (edit.CostPerGram < 0) { error = "Cost can't be negative."; return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.FilamentTypes.AnyAsync(f => f.Name == name && f.Id != edit.Id)) { error = "That name is already used."; return; }
+        var f = edit.Id == 0 ? db.FilamentTypes.Add(new FilamentType()).Entity : await db.FilamentTypes.FirstAsync(x => x.Id == edit.Id);
+        f.Name = name;
+        f.CostPerGram = edit.CostPerGram;
+        f.Notes = string.IsNullOrWhiteSpace(edit.Notes) ? null : edit.Notes.Trim();
+        await db.SaveChangesAsync();
+        edit = null;
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var f = await db.FilamentTypes.Include(x => x.Products).FirstOrDefaultAsync(x => x.Id == edit!.Id);
+        if (f is not null)
+        {
+            foreach (var p in f.Products) p.FilamentTypeId = null;
+            db.FilamentTypes.Remove(f);
+            await db.SaveChangesAsync();
+        }
+        edit = null;
+        await Notifier.NotifyAsync();
+    }
+}

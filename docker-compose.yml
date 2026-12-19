@@ -1,0 +1,17 @@
+services:
+  inventory:
+    build: .
+    image: inventory-manager:latest
+    container_name: inventory-manager
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # Time zone used to display dates (IANA id)
+      - TimeZone=America/New_York
+    volumes:
+      # Host folder : container data dir. Change the left side to where you want the data on the host.
+      # The container runs as UID 1654 ("app"), so the host folder must be writable by it:
+      #   sudo mkdir -p ./data && sudo chown 1654:1654 ./data
+      - ./data:/data

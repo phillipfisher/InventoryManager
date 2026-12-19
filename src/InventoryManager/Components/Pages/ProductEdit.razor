@@ -1,0 +1,405 @@
+@page "/products/new"
+@page "/products/{Id:int}"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+@inject PhotoStore Photos
+@inject NavigationManager Nav
+
+<PageTitle>@(IsNew ? "New product" : form.Name) · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>@(IsNew ? "New product" : "Product")</h1>
+    @if (!IsNew && summary is not null)
+    {
+        <div class="header-actions">
+            <a class="btn btn-primary" href="log?type=Made&product=@Id"><Icon Name="plus" Size="18" /> <span>Made</span></a>
+            <a class="btn btn-outline-primary" href="log?type=Sold&product=@Id"><Icon Name="cash" Size="18" /> <span>Sold</span></a>
+        </div>
+    }
+</div>
+
+@if (notFound)
+{
+    <p class="muted">That product doesn't exist.</p>
+}
+else if (loaded)
+{
+    @if (IsNew && existing.Count > 0)
+    {
+        <div class="card-surface existing-picker">
+            <label class="form-label" for="existing">Or choose an existing item to edit</label>
+            <select id="existing" class="form-select" @onchange="OnExistingChosen">
+                <option value="">— choose an item —</option>
+                @foreach (var x in existing)
+                {
+                    <option value="@x.Id">@x.Name</option>
+                }
+            </select>
+        </div>
+    }
+
+    @if (!IsNew && summary is not null)
+    {
+        <div class="mini-stats">
+            @Stepper("In stock", summary.InStock, TransactionType.Made, summary.InStock <= 0)
+            @Stepper("Sold", summary.Sold, TransactionType.Sold)
+            @Stepper("Given away", summary.GivenAway, TransactionType.GivenAway)
+            @Stepper("Thrown away", summary.Discarded, TransactionType.Discarded)
+            @Stepper("Failed prints", summary.FailedPrints, TransactionType.FailedPrint)
+            <div class="card-surface"><span class="muted">Total made</span><strong>@summary.Made</strong></div>
+            <div class="card-surface"><span class="muted">Gross</span><strong>@Fmt.Money(summary.Gross)</strong></div>
+        </div>
+    }
+
+    @if (stepToast is not null)
+    {
+        <div class="quick-toast" role="status">
+            <span>@stepToast</span>
+            @if (stepTxId is not null) { <button type="button" class="btn btn-sm btn-light" @onclick="UndoStepAsync">Undo</button> }
+        </div>
+    }
+
+    <EditForm Model="form" OnValidSubmit="SaveAsync" class="card-surface form-card" FormName="product">
+        <DataAnnotationsValidator />
+
+        <div class="photo-field">
+            <ProductPhoto FileName="@(pendingPhoto ?? form.PhotoFileName)" Size="96" />
+            <div>
+                <label class="btn btn-outline-secondary">
+                    <Icon Name="camera" Size="18" /> <span>@(form.PhotoFileName is null && pendingPhoto is null ? "Add photo" : "Change photo")</span>
+                    <InputFile OnChange="OnPhotoSelected" accept="image/*" class="visually-hidden" />
+                </label>
+                @if (photoError is not null) { <div class="validation-message">@photoError</div> }
+                @if (uploading) { <div class="muted small">Uploading…</div> }
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <div class="span-2">
+                <label class="form-label" for="name">Name</label>
+                <InputText id="name" class="form-control" @bind-Value="form.Name" autocomplete="off" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+
+            <div>
+                <label class="form-label" for="filament">Filament type</label>
+                <InputSelect id="filament" class="form-select" @bind-Value="form.FilamentTypeId">
+                    <option value="">— none —</option>
+                    @foreach (var f in filaments)
+                    {
+                        <option value="@f.Id">@f.Name (@Fmt.Money(f.CostPerGram * 1000)/kg)</option>
+                    }
+                </InputSelect>
+                @if (filaments.Count == 0)
+                {
+                    <div class="small muted mt-1"><a href="filaments">Add filament types</a> to estimate cost.</div>
+                }
+            </div>
+
+            <div>
+                <label class="form-label" for="grams">Grams per print</label>
+                <InputNumber id="grams" class="form-control" @bind-Value="form.Grams" inputmode="decimal" step="0.01" />
+                <ValidationMessage For="() => form.Grams" />
+            </div>
+
+            <div>
+                <label class="form-label" for="price">Sale price ($)</label>
+                <InputNumber id="price" class="form-control" @bind-Value="form.Price" inputmode="decimal" step="0.01" />
+                <ValidationMessage For="() => form.Price" />
+            </div>
+
+            <div>
+                <label class="form-label">Cost to print one</label>
+                <div class="readout">
+                    @Fmt.Money(EstimatedCost)
+                    @if (form.Price > 0)
+                    {
+                        <span class="muted small"> · @Fmt.Money(form.Price - EstimatedCost) margin</span>
+                    }
+                </div>
+            </div>
+
+            <div class="span-2">
+                <label class="form-label" for="desc">Description</label>
+                <InputTextArea id="desc" class="form-control" rows="2" @bind-Value="form.Description" />
+            </div>
+
+            @foreach (var f in customFields)
+            {
+                <div>
+                    <label class="form-label" for="cf@(f.Id)">@f.Name</label>
+                    <input id="cf@(f.Id)" class="form-control" type="@(f.Kind == CustomFieldKind.Number ? "number" : "text")" step="any"
+                           value="@fieldValues.GetValueOrDefault(f.Id)" @onchange="e => fieldValues[f.Id] = e.Value?.ToString() ?? string.Empty" />
+                </div>
+            }
+
+            <div class="span-2 placement">
+                <label class="check-row">
+                    <InputCheckbox class="form-check-input" @bind-Value="form.ShowOnMainChart" />
+                    <span>Add to main chart</span>
+                </label>
+                <label class="check-row">
+                    <input type="checkbox" class="form-check-input" checked="@addToCategory" @onchange="e => addToCategory = (bool)e.Value!" />
+                    <span>Add to a category</span>
+                </label>
+                @if (addToCategory)
+                {
+                    @if (categories.Count == 0)
+                    {
+                        <div class="small muted">No categories yet. <a href="settings/categories">Create categories in Settings.</a></div>
+                    }
+                    else
+                    {
+                        <InputSelect class="form-select" @bind-Value="form.CategoryId" aria-label="Category">
+                            <option value="">— choose a category —</option>
+                            @foreach (var n in categories)
+                            {
+                                <option value="@n.Category.Id">@CategoryTree.Indent(n.Depth)@n.Category.Name</option>
+                            }
+                        </InputSelect>
+                    }
+                }
+            </div>
+        </div>
+
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+
+        @if (!IsNew)
+        {
+            <p class="muted small mt-3 mb-0">
+                Added @Fmt.Date(form.CreatedUtc)@(form.CreatedBy is null ? "" : " by " + form.CreatedBy.Label)
+                · last changed @Fmt.DateAndTime(form.UpdatedUtc)@(form.UpdatedBy is null ? "" : " by " + form.UpdatedBy.Label)
+            </p>
+        }
+
+        <div class="form-actions">
+            @if (!IsNew)
+            {
+                <button type="button" class="btn btn-link text-danger me-auto" @onclick="ArchiveOrDeleteAsync">
+                    @(hasHistory ? (form.IsArchived ? "Unarchive" : "Archive") : "Delete")
+                </button>
+            }
+            <a class="btn btn-outline-secondary" href="chart">Cancel</a>
+            <button type="submit" class="btn btn-primary" disabled="@uploading">Save</button>
+        </div>
+    </EditForm>
+
+    @if (!IsNew && history.Count > 0)
+    {
+        <h2 class="section-title">History</h2>
+        <ul class="history card-surface">
+            @foreach (var h in history)
+            {
+                <li>
+                    <TxBadge Type="h.Transaction.Type" />
+                    <span class="muted small">@Fmt.DateAndTime(h.Transaction.OccurredUtc)@(h.Transaction.CreatedBy is null ? "" : " · " + h.Transaction.CreatedBy.Label)</span>
+                    <span class="ms-auto strong">@(h.Transaction.Type == TransactionType.Adjustment && h.Quantity > 0 ? "+" : "")@h.Quantity</span>
+                    @if (h.UnitPrice is not null) { <span class="muted small">@@ @Fmt.Money(h.UnitPrice)</span> }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] public int? CategoryParam { get; set; }
+    private bool IsNew => Id is null;
+
+    private Product form = new();
+    private ProductSummary? summary;
+
+    // ----- ▲/▼ steppers on In stock, Sold, Total made -----
+    private string? stepToast;
+    private int? stepTxId;
+    private bool stepping;
+    private CancellationTokenSource? stepCts;
+
+    private RenderFragment Stepper(string label, int value, TransactionType type, bool warn = false) => __builder =>
+    {
+        <div class="card-surface stepper">
+            <span class="muted">@label</span>
+            <div class="stepper-row">
+                <button type="button" class="step-btn" aria-label="@($"{label} down one")" disabled="@stepping" @onclick="() => StepAsync(label, type, -1)">▼</button>
+                <strong class="@(warn ? "text-danger" : "")">@value</strong>
+                <button type="button" class="step-btn" aria-label="@($"{label} up one")" disabled="@stepping" @onclick="() => StepAsync(label, type, 1)">▲</button>
+            </div>
+        </div>
+    };
+
+    private async Task StepAsync(string label, TransactionType type, int delta)
+    {
+        if (Id is not int pid || stepping) return;
+        stepping = true;
+        try
+        {
+            stepTxId = await Inventory.StepAsync(pid, type, delta);
+            stepToast = $"{label} {(delta > 0 ? "+1" : "−1")}";
+            _ = HideStepToastLaterAsync();
+        }
+        catch (Exception ex) { stepToast = ex.Message; stepTxId = null; }
+        finally { stepping = false; }
+    }
+
+    private async Task UndoStepAsync()
+    {
+        if (stepTxId is not int txId) return;
+        stepTxId = null;
+        await Inventory.DeleteTransactionAsync(txId);
+        stepToast = "Undone";
+        _ = HideStepToastLaterAsync();
+    }
+
+    private async Task HideStepToastLaterAsync()
+    {
+        stepCts?.Cancel();
+        var cts = stepCts = new CancellationTokenSource();
+        try { await Task.Delay(6000, cts.Token); } catch (TaskCanceledException) { return; }
+        stepToast = null; stepTxId = null;
+        await InvokeAsync(StateHasChanged);
+    }
+    private List<FilamentType> filaments = [];
+    private List<CategoryTree.Node> categories = [];
+    private List<CustomField> customFields = [];
+    private Dictionary<int, string> fieldValues = [];
+    private List<TransactionItem> history = [];
+    private List<Product> existing = [];
+    private bool addToCategory;
+    private bool hasHistory, loaded, notFound, uploading;
+    private string? pendingPhoto, photoError, error;
+
+    private decimal EstimatedCost =>
+        form.Grams * (filaments.FirstOrDefault(f => f.Id == form.FilamentTypeId)?.CostPerGram ?? 0m);
+
+    private int? loadedId = -1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId != Id) { loadedId = Id; await LoadAsync(); }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        filaments = await db.FilamentTypes.AsNoTracking().OrderBy(f => f.Name).ToListAsync();
+        categories = CategoryTree.Flatten(await db.Categories.AsNoTracking().ToListAsync());
+        customFields = await db.CustomFields.AsNoTracking().OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+
+        if (Id is int id)
+        {
+            // Don't clobber unsaved edits when another screen changes data; only refresh the side info.
+            if (!loaded || form.Id != id)
+            {
+                var p = await db.Products.AsNoTracking().Include(x => x.CreatedBy).Include(x => x.UpdatedBy).FirstOrDefaultAsync(x => x.Id == id);
+                if (p is null) { notFound = true; loaded = true; return; }
+                form = p;
+                addToCategory = p.CategoryId is not null;
+                fieldValues = await db.ProductFieldValues.AsNoTracking().Where(v => v.ProductId == id)
+                    .ToDictionaryAsync(v => v.CustomFieldId, v => v.Value);
+            }
+            summary = (await Inventory.GetSummariesAsync(includeArchived: true)).FirstOrDefault(s => s.Id == id);
+            history = await db.TransactionItems.AsNoTracking().Include(i => i.Transaction).ThenInclude(t => t.CreatedBy)
+                .Where(i => i.ProductId == id).OrderByDescending(i => i.Transaction.OccurredUtc).Take(50).ToListAsync();
+            hasHistory = history.Count > 0;
+        }
+        else
+        {
+            if (!loaded && CategoryParam is int cid && categories.Any(n => n.Category.Id == cid))
+            {
+                form.CategoryId = cid;
+                addToCategory = true;
+            }
+            existing = await db.Products.AsNoTracking().Where(p => !p.IsArchived).OrderBy(p => p.Name).ToListAsync();
+        }
+        loaded = true;
+    }
+
+    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    {
+        photoError = null;
+        uploading = true;
+        try
+        {
+            // Resize in the browser before upload — phone photos are huge.
+            var resized = await e.File.RequestImageFileAsync("image/jpeg", 1000, 1000);
+            await using var stream = resized.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            if (pendingPhoto is not null) Photos.Delete(pendingPhoto);
+            pendingPhoto = await Photos.SaveAsync(stream);
+        }
+        catch (Exception ex)
+        {
+            photoError = "Couldn't upload that photo: " + ex.Message;
+        }
+        finally { uploading = false; }
+    }
+
+    private void OnExistingChosen(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id)) Nav.NavigateTo($"products/{id}");
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            Product p;
+            if (IsNew)
+            {
+                p = new Product();
+                db.Products.Add(p);
+            }
+            else
+            {
+                p = await db.Products.FirstAsync(x => x.Id == Id);
+            }
+
+            p.Name = form.Name.Trim();
+            p.Description = string.IsNullOrWhiteSpace(form.Description) ? null : form.Description.Trim();
+            p.FilamentTypeId = form.FilamentTypeId;
+            p.Grams = form.Grams;
+            p.Price = form.Price;
+            p.ShowOnMainChart = form.ShowOnMainChart;
+            p.CategoryId = addToCategory ? form.CategoryId : null;
+            if (pendingPhoto is not null)
+            {
+                Photos.Delete(p.PhotoFileName);
+                p.PhotoFileName = pendingPhoto;
+                pendingPhoto = null;
+            }
+
+            await db.SaveChangesAsync();
+            foreach (var f in customFields)
+            {
+                var err = await Inventory.SetFieldValueAsync(p.Id, f.Id, fieldValues.GetValueOrDefault(f.Id), notify: false);
+                if (err is not null) { error = err; return; }
+            }
+            await Notifier.NotifyAsync();
+            Nav.NavigateTo(p.ShowOnMainChart || p.CategoryId is null ? "chart" : $"categories/{p.CategoryId}");
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task ArchiveOrDeleteAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var p = await db.Products.FirstAsync(x => x.Id == Id);
+        if (hasHistory)
+        {
+            p.IsArchived = !p.IsArchived;
+        }
+        else
+        {
+            Photos.Delete(p.PhotoFileName);
+            db.Products.Remove(p);
+        }
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+        Nav.NavigateTo("chart");
+    }
+}

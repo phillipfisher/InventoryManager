@@ -1,0 +1,26 @@
+.auth-shell {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: calc(1.5rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 1.75rem 1.5rem;
+}
+
+.auth-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: 1.5rem;
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+    .auth-brand img {
+        border-radius: 14px;
+    }

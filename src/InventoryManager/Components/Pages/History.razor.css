@@ -1,0 +1,51 @@
+.tx {
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    padding: .75rem 1rem;
+}
+
+.tx-head {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+    .tx-head .btn-icon {
+        min-height: 36px;
+        width: 36px;
+    }
+
+.tx-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+}
+
+    .tx-items li {
+        display: flex;
+        gap: .4rem;
+        align-items: baseline;
+    }
+
+.confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .6rem;
+    border-radius: 10px;
+    background: var(--surface-2);
+    font-size: .9rem;
+}
+
+    .confirm span {
+        flex: 1 1 100%;
+    }
+
+    .confirm .btn {
+        min-height: 36px;
+    }

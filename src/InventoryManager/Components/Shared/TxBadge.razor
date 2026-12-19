@@ -1,0 +1,16 @@
+<span class="tx-badge tx-@Type.ToString().ToLowerInvariant()">@Label(Type)</span>
+
+@code {
+    [Parameter] public TransactionType Type { get; set; }
+
+    public static string Label(TransactionType t) => t switch
+    {
+        TransactionType.Made => "Made",
+        TransactionType.Sold => "Sold",
+        TransactionType.GivenAway => "Given away",
+        TransactionType.Discarded => "Thrown away",
+        TransactionType.Adjustment => "Adjustment",
+        TransactionType.FailedPrint => "Failed print",
+        _ => t.ToString(),
+    };
+}

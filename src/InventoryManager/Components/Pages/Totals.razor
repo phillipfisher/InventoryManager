@@ -1,0 +1,45 @@
+@page "/totals"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>Totals · Inventory</PageTitle>
+
+<div class="page-header"><h1>Totals</h1></div>
+<p class="muted small">Counts products on the main chart only.</p>
+
+@if (t is not null)
+{
+    <h2 class="section-title mt-0">Products</h2>
+    <div class="totals">
+        <div class="card-surface"><span>Total made</span><strong>@Fmt.Num(t.Made)</strong></div>
+        <div class="card-surface"><span>Total in stock</span><strong>@Fmt.Num(t.InStock)</strong></div>
+        <div class="card-surface"><span>Total sold</span><strong>@Fmt.Num(t.Sold)</strong></div>
+        <div class="card-surface"><span>Given away</span><strong>@Fmt.Num(t.GivenAway)</strong></div>
+        <div class="card-surface"><span>Thrown away</span><strong>@Fmt.Num(t.Discarded)</strong></div>
+        <div class="card-surface"><span>Failed prints</span><strong>@Fmt.Num(t.FailedPrints)</strong></div>
+        <div class="card-surface"><span>Grams used</span><strong>@Fmt.Kg(t.GramsUsed)</strong></div>
+    </div>
+
+    <h2 class="section-title">Money</h2>
+    <div class="totals">
+        <div class="card-surface"><span>Gross sales</span><strong>@Fmt.Money(t.Gross)</strong></div>
+        <div class="card-surface"><span>Net on products</span><strong class="@(t.Net < 0 ? "neg" : "pos")">@Fmt.Money(t.Net)</strong><small>sales − filament cost of items out and failed prints</small></div>
+        <div class="card-surface"><span>Filament spent</span><strong>@Fmt.Money(t.FilamentSpent)</strong><small>estimated, everything printed incl. failures</small></div>
+        <div class="card-surface"><span>Expenses</span><strong>@Fmt.Money(expenses)</strong><small><a href="expenses">view</a></small></div>
+        <div class="card-surface"><span>Profit after expenses</span><strong class="@(t.Gross - expenses < 0 ? "neg" : "pos")">@Fmt.Money(t.Gross - expenses)</strong><small>sales − money spent</small></div>
+        <div class="card-surface"><span>Stock value</span><strong>@Fmt.Money(t.StockValue)</strong><small>in stock × price</small></div>
+    </div>
+}
+
+@code {
+    private InventoryTotals? t;
+    private decimal expenses;
+
+    protected override async Task LoadAsync()
+    {
+        t = InventoryTotals.From((await Inventory.GetMainChartAsync()).Products);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        expenses = (await db.Expenses.Select(e => e.Amount).ToListAsync()).Sum();
+    }
+}

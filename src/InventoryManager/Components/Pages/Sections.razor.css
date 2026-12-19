@@ -1,0 +1,15 @@
+.sec-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+    .sec-icon.custom {
+        background: var(--accent-soft);
+        color: var(--accent);
+    }

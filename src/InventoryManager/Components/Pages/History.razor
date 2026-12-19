@@ -1,0 +1,80 @@
+@page "/history"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>History · Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>History</h1>
+    <a class="btn btn-primary" href="log"><Icon Name="plus" Size="18" /> <span>Log</span></a>
+</div>
+
+@if (txs is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (txs.Count == 0)
+{
+    <div class="card-surface empty-note">Nothing logged yet.</div>
+}
+else
+{
+    <ul class="list-card card-surface">
+        @foreach (var t in txs)
+        {
+            <li class="tx" @key="t.Id">
+                <div class="tx-head">
+                    <TxBadge Type="t.Type" />
+                    <span class="muted small">@Fmt.DateAndTime(t.OccurredUtc)@(t.CreatedBy is null ? "" : " · " + t.CreatedBy.Label)</span>
+                    @if (t.Type == TransactionType.Sold)
+                    {
+                        <span class="ms-auto strong">@Fmt.Money(t.Items.Sum(i => i.Quantity * (i.UnitPrice ?? 0)))</span>
+                    }
+                    <button class="btn btn-icon btn-link muted @(t.Type == TransactionType.Sold ? "" : "ms-auto")" title="Delete"
+                            @onclick="() => confirmId = t.Id"><Icon Name="trash" Size="18" /></button>
+                </div>
+                <ul class="tx-items">
+                    @foreach (var i in t.Items)
+                    {
+                        <li>
+                            <span>@i.Product.Name</span>
+                            <span class="muted">× @i.Quantity</span>
+                            @if (i.UnitPrice is not null) { <span class="muted small">@@ @Fmt.Money(i.UnitPrice)</span> }
+                        </li>
+                    }
+                </ul>
+                @if (!string.IsNullOrEmpty(t.Note)) { <div class="muted small">@t.Note</div> }
+                @if (confirmId == t.Id)
+                {
+                    <div class="confirm">
+                        <span>Delete this entry? Stock and totals will be recalculated.</span>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => confirmId = null">Keep</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(t.Id)">Delete</button>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private List<InventoryTransaction>? txs;
+    private int? confirmId;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        txs = await db.Transactions.AsNoTracking()
+            .Include(t => t.CreatedBy)
+            .Include(t => t.Items).ThenInclude(i => i.Product)
+            .OrderByDescending(t => t.OccurredUtc).ThenByDescending(t => t.Id)
+            .Take(300).ToListAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        confirmId = null;
+        await Inventory.DeleteTransactionAsync(id);
+    }
+}

@@ -1,0 +1,10 @@
+@* Mobile bottom tab bar *@
+<nav class="tabbar" aria-label="Main">
+    @foreach (var item in NavItems.All.Where(i => i.InTabBar))
+    {
+        <NavLink class="tab" href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+            <Icon Name="@item.Icon" Size="24" />
+            <span>@item.Label</span>
+        </NavLink>
+    }
+</nav>

@@ -1,0 +1,71 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using System.ComponentModel.DataAnnotations
+@inject UserService Users
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · Inventory</PageTitle>
+
+<h1 class="h5 fw-bold text-center mb-3">Sign in</h1>
+
+@* Accounts are created only on the server (inventory-user command); there is no sign-up here. *@
+<EditForm Model="Input" OnValidSubmit="SubmitAsync" FormName="login" method="post">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label" for="username">Username</label>
+        <InputText id="username" class="form-control" @bind-Value="Input.Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
+        <ValidationMessage For="() => Input.Username" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <InputText id="password" type="password" class="form-control" @bind-Value="Input.Password" autocomplete="current-password" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+    @if (error is not null) { <div class="alert alert-danger py-2 small">@error</div> }
+    <button type="submit" class="btn btn-primary w-100">Sign in</button>
+</EditForm>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = null!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    public sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Enter your username.")] public string Username { get; set; } = "";
+        [Required(ErrorMessage = "Enter your password.")] public string Password { get; set; } = "";
+    }
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+            Nav.NavigateTo(SafeReturnUrl);
+    }
+
+    private string SafeReturnUrl =>
+        !string.IsNullOrEmpty(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//") && !ReturnUrl.StartsWith("/login")
+            ? ReturnUrl : "/";
+
+    private async Task SubmitAsync()
+    {
+        error = null;
+        var user = await Users.VerifyAsync(Input.Username, Input.Password);
+        if (user is null)
+        {
+            await Task.Delay(750); // slow down password guessing
+            error = "Wrong username or password.";
+            return;
+        }
+
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, UserService.CreatePrincipal(user),
+            new AuthenticationProperties { IsPersistent = true });
+        Nav.NavigateTo(SafeReturnUrl, forceLoad: true);
+    }
+}

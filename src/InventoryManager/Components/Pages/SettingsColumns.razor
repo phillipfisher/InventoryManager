@@ -1,0 +1,108 @@
+@page "/settings/columns"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>Chart columns · Settings</PageTitle>
+
+<div class="page-header"><h1>Chart columns</h1></div>
+<p class="muted small"><a href="settings">Settings</a> › Chart columns. Your own columns appear on every chart after “Total made”. Add one with the + at the end of any chart's header.</p>
+
+@if (fields.Count == 0)
+{
+    <div class="card-surface empty-note">No custom columns yet. Use the <strong>+</strong> at the right end of a chart's header to add one.</div>
+}
+else
+{
+    <ul class="list-card card-surface">
+        @foreach (var f in fields)
+        {
+            <li class="col-row" @key="f.Id">
+                @if (editId == f.Id)
+                {
+                    <input class="form-control" @bind="editName" />
+                    <select class="form-select" style="max-width:8rem" @bind="editKind">
+                        <option value="@CustomFieldKind.Text">Text</option>
+                        <option value="@CustomFieldKind.Number">Number</option>
+                    </select>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => editId = null">Cancel</button>
+                    <button class="btn btn-sm btn-primary" @onclick="SaveAsync">Save</button>
+                }
+                else
+                {
+                    <span class="flex-grow-1"><span class="strong">@f.Name</span> <span class="muted small">· @f.Kind · @f.Values.Count filled</span></span>
+                    <button class="btn btn-icon btn-link muted" title="Move left" @onclick="() => MoveAsync(f, -1)">↑</button>
+                    <button class="btn btn-icon btn-link muted" title="Move right" @onclick="() => MoveAsync(f, 1)">↓</button>
+                    <button class="btn btn-sm btn-link" @onclick="() => StartEdit(f)">Edit</button>
+                    <button class="btn btn-icon btn-link muted" title="Delete" @onclick="() => confirmId = f.Id"><Icon Name="trash" Size="18" /></button>
+                }
+            </li>
+            @if (confirmId == f.Id)
+            {
+                <li class="confirm-row">
+                    <span>Delete the “@f.Name” column and the values filled in for every product?</span>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => confirmId = null">Keep</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(f.Id)">Delete</button>
+                </li>
+            }
+        }
+    </ul>
+    @if (error is not null) { <div class="alert alert-danger mt-3 py-2">@error</div> }
+}
+
+@code {
+    private List<CustomField> fields = [];
+    private int? editId, confirmId;
+    private string? editName, error;
+    private CustomFieldKind editKind;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        fields = await db.CustomFields.AsNoTracking().Include(f => f.Values).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+    }
+
+    private void StartEdit(CustomField f)
+    {
+        error = null;
+        (editId, editName, editKind) = (f.Id, f.Name, f.Kind);
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        var name = editName?.Trim() ?? "";
+        if (name.Length == 0) { error = "Enter a name."; return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.CustomFields.AnyAsync(f => f.Name == name && f.Id != editId)) { error = "That name is already used."; return; }
+        var f = await db.CustomFields.FirstAsync(x => x.Id == editId);
+        (f.Name, f.Kind) = (name, editKind);
+        await db.SaveChangesAsync();
+        editId = null;
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task MoveAsync(CustomField field, int dir)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var list = (await db.CustomFields.ToListAsync()).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToList();
+        var i = list.FindIndex(f => f.Id == field.Id);
+        var j = i + dir;
+        if (j < 0 || j >= list.Count) return;
+        (list[i], list[j]) = (list[j], list[i]);
+        for (var k = 0; k < list.Count; k++) list[k].SortOrder = k + 1;
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        confirmId = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var f = await db.CustomFields.Include(x => x.Values).FirstOrDefaultAsync(x => x.Id == id);
+        if (f is null) return;
+        db.CustomFields.Remove(f);
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+    }
+}

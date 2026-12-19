@@ -1,0 +1,10 @@
+@* Desktop sidebar navigation *@
+<nav class="sidebar-nav" aria-label="Main">
+    @foreach (var item in NavItems.All)
+    {
+        <NavLink class="sidebar-link" href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+            <Icon Name="@item.Icon" />
+            <span>@item.Label</span>
+        </NavLink>
+    }
+</nav>

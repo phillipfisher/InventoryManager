@@ -1,0 +1,15 @@
+.tx-badge {
+    display: inline-block;
+    padding: .15rem .55rem;
+    border-radius: 999px;
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.tx-made { background: #dcfce7; color: #166534; }
+.tx-sold { background: #dbeafe; color: #1e40af; }
+.tx-givenaway { background: #fef3c7; color: #92400e; }
+.tx-discarded { background: #fee2e2; color: #991b1b; }
+.tx-adjustment { background: #e2e8f0; color: #334155; }
+.tx-failedprint { background: #ffedd5; color: #9a3412; }

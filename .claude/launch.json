@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "inventory",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/InventoryManager", "--launch-profile", "http"],
+      "port": 5112
+    }
+  ]
+}

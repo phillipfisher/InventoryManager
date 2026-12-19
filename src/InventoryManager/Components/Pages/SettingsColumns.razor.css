@@ -1,0 +1,26 @@
+.col-row {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 56px;
+    padding: .4rem .5rem .4rem 1rem;
+}
+
+    .col-row .btn-icon {
+        width: 36px;
+        min-height: 36px;
+    }
+
+.confirm-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .75rem 1rem;
+    background: var(--surface-2);
+    font-size: .9rem;
+}
+
+    .confirm-row span {
+        flex: 1 1 100%;
+    }

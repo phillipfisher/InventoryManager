@@ -1,0 +1,178 @@
+@page "/sections/edit/{IdText}"
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+@inject InventoryNotifier Notifier
+@inject NavigationManager Nav
+
+<PageTitle>@(isNew ? "New section" : "Edit section") · Inventory</PageTitle>
+
+<div class="page-header"><h1>@(isNew ? "New section" : "Edit section")</h1></div>
+<p class="muted small"><a href="sections">Sections</a> › @(isNew ? "New" : name)</p>
+
+@if (loaded)
+{
+    <div class="card-surface form-card">
+        <PhotoPicker @bind-Value="photo" />
+
+        <div class="form-grid mt-3">
+            <div class="span-2">
+                <label class="form-label" for="sname">Name</label>
+                <input id="sname" class="form-control" placeholder="e.g. Under $3, Low stock, Big prints" @bind="name" />
+            </div>
+
+            <div class="span-2">
+                <label class="form-label" for="srule">What goes in this section?</label>
+                <select id="srule" class="form-select" @bind="rule">
+                    @foreach (var r in Enum.GetValues<SectionRule>())
+                    {
+                        <option value="@r">@SectionRules.RuleLabel(r)</option>
+                    }
+                </select>
+            </div>
+
+            @if (SectionRules.IsRange(rule))
+            {
+                <div>
+                    <label class="form-label" for="smin">From @Unit</label>
+                    <input id="smin" type="number" step="any" inputmode="decimal" class="form-control" placeholder="No minimum" @bind="min" />
+                </div>
+                <div>
+                    <label class="form-label" for="smax">To @Unit</label>
+                    <input id="smax" type="number" step="any" inputmode="decimal" class="form-control" placeholder="No maximum" @bind="max" />
+                </div>
+                <div class="span-2 small muted">Both ends are included. Leave one blank for “and up” or “up to”.</div>
+            }
+            else if (rule == SectionRule.Filament)
+            {
+                <div class="span-2">
+                    <label class="form-label" for="sfil">Filament type</label>
+                    <select id="sfil" class="form-select" @bind="filamentId">
+                        <option value="">— choose —</option>
+                        @foreach (var f in filaments) { <option value="@f.Id">@f.Name</option> }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="span-2">
+                    <label class="form-label">Products (@picked.Count picked)</label>
+                    <input class="form-control mb-2" type="search" placeholder="Filter products" @bind="filter" @bind:event="oninput" />
+                    <ul class="pick-list">
+                        @foreach (var p in products.Where(p => string.IsNullOrWhiteSpace(filter) || p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            <li @key="p.Id">
+                                <label>
+                                    <input type="checkbox" class="form-check-input" checked="@picked.Contains(p.Id)" @onchange="e => Toggle(p.Id, (bool)e.Value!)" />
+                                    <ProductPhoto FileName="@p.PhotoFileName" Size="32" />
+                                    <span>@p.Name</span>
+                                </label>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0 py-2">@error</div> }
+
+        <div class="form-actions">
+            @if (!isNew)
+            {
+                <button class="btn btn-link text-danger me-auto" @onclick="DeleteAsync">Delete</button>
+            }
+            <a class="btn btn-outline-secondary" href="sections">Cancel</a>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string IdText { get; set; } = "new";
+
+    private bool isNew, loaded;
+    private int id;
+    private string name = "";
+    private SectionRule rule = SectionRule.PriceRange;
+    private decimal? min, max;
+    private int? filamentId;
+    private string? photo, filter, error;
+    private HashSet<int> picked = [];
+    private List<FilamentType> filaments = [];
+    private List<Product> products = [];
+
+    private string Unit => rule switch
+    {
+        SectionRule.PriceRange or SectionRule.CostRange => "($)",
+        SectionRule.GramsRange => "(g)",
+        _ => "",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isNew = !int.TryParse(IdText, out id);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        filaments = await db.FilamentTypes.AsNoTracking().OrderBy(f => f.Name).ToListAsync();
+        products = await db.Products.AsNoTracking().Where(p => !p.IsArchived).OrderBy(p => p.Name).ToListAsync();
+        if (!isNew)
+        {
+            var s = await db.Sections.AsNoTracking().Include(x => x.Products).FirstOrDefaultAsync(x => x.Id == id);
+            if (s is null) { Nav.NavigateTo("sections"); return; }
+            (name, rule, min, max, filamentId, photo) = (s.Name, s.Rule, s.Min, s.Max, s.FilamentTypeId, s.PhotoFileName);
+            picked = s.Products.Select(p => p.Id).ToHashSet();
+        }
+        loaded = true;
+    }
+
+    private void Toggle(int productId, bool on)
+    {
+        if (on) picked.Add(productId); else picked.Remove(productId);
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(name)) { error = "Give the section a name."; return; }
+        if (SectionRules.IsRange(rule) && min is not null && max is not null && min > max) { error = "“From” must be less than “To”."; return; }
+        if (rule == SectionRule.Filament && filamentId is null) { error = "Choose a filament type."; return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        Section s;
+        if (isNew)
+        {
+            s = new Section { SortOrder = (await db.Sections.MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1 };
+            db.Sections.Add(s);
+        }
+        else
+        {
+            s = await db.Sections.Include(x => x.Products).FirstAsync(x => x.Id == id);
+        }
+        s.Name = name.Trim();
+        s.Rule = rule;
+        s.PhotoFileName = photo;
+        s.Min = SectionRules.IsRange(rule) ? min : null;
+        s.Max = SectionRules.IsRange(rule) ? max : null;
+        s.FilamentTypeId = rule == SectionRule.Filament ? filamentId : null;
+
+        s.Products.Clear();
+        if (rule == SectionRule.Picked)
+            s.Products.AddRange(await db.Products.Where(p => picked.Contains(p.Id)).ToListAsync());
+
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+        Nav.NavigateTo($"sections/custom/{s.Id}");
+    }
+
+    private async Task DeleteAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var s = await db.Sections.Include(x => x.Products).FirstOrDefaultAsync(x => x.Id == id);
+        if (s is not null)
+        {
+            s.Products.Clear();
+            db.Sections.Remove(s);
+            await db.SaveChangesAsync();
+            await Notifier.NotifyAsync();
+        }
+        Nav.NavigateTo("sections");
+    }
+}

@@ -1,0 +1,316 @@
+@using System.Globalization
+@inject NavigationManager Nav
+@inject InventoryService Inventory
+
+@* The "chart" from the sketches. Header row (and picture/name) stay visible while scrolling.
+   Tap a heading to sort by it; tap again to reverse. The "+" at the far right adds a custom
+   column that appears on every chart; tap a cell in a custom column to fill it in. *@
+
+@if (adding)
+{
+    <div class="card-surface add-col">
+        <strong>New column</strong>
+        <input class="form-control" placeholder="Column name, e.g. Color" @bind="newName" @onkeydown="OnAddKey" />
+        <select class="form-select" @bind="newKind">
+            <option value="@CustomFieldKind.Text">Text</option>
+            <option value="@CustomFieldKind.Number">Number</option>
+        </select>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary" @onclick="() => adding = false">Cancel</button>
+            <button class="btn btn-primary" @onclick="AddColumnAsync">Add column</button>
+        </div>
+        @if (addError is not null) { <div class="validation-message w-100">@addError</div> }
+    </div>
+}
+
+@if (Rows.Count == 0)
+{
+    <div class="empty card-surface">
+        <Icon Name="box" Size="36" />
+        <p>@EmptyText</p>
+    </div>
+}
+else
+{
+    @if (toast is not null)
+{
+    <div class="quick-toast" role="status">
+        <span>@toast</span>
+        @if (lastTxId is not null) { <button type="button" class="btn btn-sm btn-light" @onclick="UndoAsync">Undo</button> }
+    </div>
+}
+
+@if (cellError is not null) { <div class="alert alert-danger py-2 small">@cellError</div> }
+    <div class="chart card-surface">
+        <table>
+            <thead>
+                <tr>
+                    <th class="col-pic sticky-col"><span class="pic-label">Picture</span></th>
+                    @Header(SortKey.Name, "Name", "col-name sticky-col sticky-col-2")
+                    @Header(SortKey.Filament, "Filament")
+                    @Header(SortKey.Grams, "Grams", "num")
+                    @Header(SortKey.Cost, "Cost", "num")
+                    @Header(SortKey.Price, "Price", "num")
+                    @Header(SortKey.InStock, "In stock", "num")
+                    @Header(SortKey.Sold, "Sold", "num")
+                    @Header(SortKey.Made, "Total made", "num")
+                    @foreach (var f in fields)
+                    {
+                        @FieldHeader(f)
+                    }
+                    <th class="col-add">
+                        <button type="button" class="add-btn" title="Add a column" @onclick="StartAdd"><Icon Name="plus" Size="16" /></button>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Sorted)
+                {
+                    <tr @key="r.Key" class="@(r.IsGroup ? "group-row" : "")">
+                        <td class="col-pic sticky-col open" @onclick="@(() => Nav.NavigateTo(r.Href))">
+                            <span class="pic-wrap">
+                                <ProductPhoto FileName="@r.PhotoFileName" Size="40" />
+                                @if (r.IsGroup) { <span class="stack-badge">@r.ItemCount</span> }
+                            </span>
+                        </td>
+                        <td class="col-name sticky-col sticky-col-2 open" @onclick="@(() => Nav.NavigateTo(r.Href))">
+                            @r.Name
+                            @if (r.IsGroup) { <span class="group-tag">@r.ItemCount items · avg grams, cost, price</span> }
+                        </td>
+                        <td class="muted">@r.Filament</td>
+                        <td class="num">@r.GramsText</td>
+                        <td class="num">@r.CostText</td>
+                        <td class="num">@r.PriceText</td>
+                        @if (r.ProductId is int qpid)
+                        {
+                            <td class="num strong quick @(r.InStock <= 0 ? "out" : "")" title="Tap to add 1 made" @onclick="() => QuickAsync(qpid, r.Name, TransactionType.Made)">@r.InStock</td>
+                            <td class="num quick" title="Tap to record 1 sold" @onclick="() => QuickAsync(qpid, r.Name, TransactionType.Sold)">@r.Sold</td>
+                        }
+                        else
+                        {
+                            <td class="num strong @(r.InStock <= 0 ? "out" : "")">@r.InStock</td>
+                            <td class="num">@r.Sold</td>
+                        }
+                        <td class="num">@r.Made</td>
+                        @foreach (var f in fields)
+                        {
+                            @FieldCell(r, f)
+                        }
+                        <td class="col-add"></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<ChartRow> Rows { get; set; } = [];
+    [Parameter] public string EmptyText { get; set; } = "No products yet.";
+
+    public enum SortKey { Name, Filament, Grams, Cost, Price, InStock, Sold, Made, Field }
+
+    private SortKey sortKey = SortKey.Name;
+    private int? sortFieldId;
+    private bool descending;
+
+    private List<CustomField> fields = [];
+    private List<ChartRow>? loadedFor;
+
+    // Column being added
+    private bool adding;
+    private string? newName, addError;
+    private CustomFieldKind newKind = CustomFieldKind.Text;
+
+    // Cell being edited
+    private (int ProductId, int FieldId)? editing;
+    private string? editValue, cellError;
+    private ElementReference editInput;
+
+    // Quick +1 from the chart
+    private string? toast;
+    private int? lastTxId;
+    private CancellationTokenSource? toastCts;
+
+    private async Task QuickAsync(int productId, string name, TransactionType type)
+    {
+        cellError = null;
+        try
+        {
+            lastTxId = await Inventory.RecordAsync(type, DateTime.UtcNow, "Quick +1 from chart",
+                [new InventoryService.LineInput(productId, 1, null)]);
+            toast = type == TransactionType.Sold ? $"Recorded 1 sold · {name}" : $"Added 1 to stock · {name}";
+            _ = HideToastLaterAsync();
+        }
+        catch (Exception ex) { cellError = ex.Message; }
+    }
+
+    private async Task HideToastLaterAsync()
+    {
+        toastCts?.Cancel();
+        var cts = toastCts = new CancellationTokenSource();
+        try { await Task.Delay(6000, cts.Token); } catch (TaskCanceledException) { return; }
+        toast = null; lastTxId = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UndoAsync()
+    {
+        if (lastTxId is not int id) return;
+        lastTxId = null;
+        toastCts?.Cancel();
+        await Inventory.DeleteTransactionAsync(id);
+        toast = "Undone";
+        _ = HideToastLaterAsync();
+    }
+    private bool focusPending;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusPending)
+        {
+            focusPending = false;
+            try { await editInput.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Rows is replaced whenever the page reloads (including live updates), so refresh columns then too.
+        if (!ReferenceEquals(loadedFor, Rows))
+        {
+            loadedFor = Rows;
+            fields = await Inventory.GetCustomFieldsAsync();
+        }
+    }
+
+    // Default direction per column, from the sketch: names A→Z, grams/cost/stock low→high,
+    // sold and total made high→low.
+    private static bool DefaultDescending(SortKey k) => k is SortKey.Sold or SortKey.Made;
+
+    private void SortBy(SortKey key, int? fieldId = null)
+    {
+        if (sortKey == key && sortFieldId == fieldId) descending = !descending;
+        else { sortKey = key; sortFieldId = fieldId; descending = DefaultDescending(key); }
+    }
+
+    private IEnumerable<ChartRow> Sorted
+    {
+        get
+        {
+            Func<ChartRow, object> sel = sortKey switch
+            {
+                SortKey.Filament => r => r.Filament,
+                SortKey.Grams => r => r.GramsSort,
+                SortKey.Cost => r => r.CostSort,
+                SortKey.Price => r => r.PriceSort,
+                SortKey.InStock => r => r.InStock,
+                SortKey.Sold => r => r.Sold,
+                SortKey.Made => r => r.Made,
+                SortKey.Field => r => FieldSortValue(r),
+                _ => r => r.Name.ToLowerInvariant(),
+            };
+            var ordered = descending ? Rows.OrderByDescending(sel) : Rows.OrderBy(sel);
+            return ordered.ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private object FieldSortValue(ChartRow r)
+    {
+        var f = fields.FirstOrDefault(x => x.Id == sortFieldId);
+        var raw = f is null ? null : r.Fields.GetValueOrDefault(f.Id);
+        if (f?.Kind == CustomFieldKind.Number)
+            return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : decimal.MinValue;
+        return raw?.ToLowerInvariant() ?? "";
+    }
+
+    private RenderFragment Header(SortKey key, string label, string? css = null) => __builder =>
+    {
+        var active = sortKey == key && key != SortKey.Field;
+        <th class="@css @(active ? "sorted" : "")" aria-sort="@(active ? (descending ? "descending" : "ascending") : "none")">
+            <button type="button" @onclick="() => SortBy(key)">
+                @label
+                <span class="arrow">@(active ? (descending ? "↓" : "↑") : "")</span>
+            </button>
+        </th>
+    };
+
+    private RenderFragment FieldHeader(CustomField f) => __builder =>
+    {
+        var active = sortKey == SortKey.Field && sortFieldId == f.Id;
+        <th class="custom @(f.Kind == CustomFieldKind.Number ? "num" : "") @(active ? "sorted" : "")">
+            <button type="button" @onclick="() => SortBy(SortKey.Field, f.Id)">
+                @f.Name
+                <span class="arrow">@(active ? (descending ? "↓" : "↑") : "")</span>
+            </button>
+        </th>
+    };
+
+    private RenderFragment FieldCell(ChartRow r, CustomField f) => __builder =>
+    {
+        var isNum = f.Kind == CustomFieldKind.Number;
+        if (r.ProductId is not int pid)
+        {
+            <td class="custom muted @(isNum ? "num" : "")">–</td>
+            return;
+        }
+        var isEditing = editing is { } e && e.ProductId == pid && e.FieldId == f.Id;
+        <td class="custom editable @(isNum ? "num" : "")" @onclick="() => StartEdit(pid, f.Id, r.Fields.GetValueOrDefault(f.Id))" @onclick:stopPropagation="true">
+            @if (isEditing)
+            {
+                <input class="cell-input" type="@(isNum ? "number" : "text")" step="any" inputmode="@(isNum ? "decimal" : "text")"
+                       @bind="editValue" @bind:event="oninput" @onblur="SaveEditAsync" @onkeydown="OnEditKey" @ref="editInput" />
+            }
+            else if (r.Fields.TryGetValue(f.Id, out var v))
+            {
+                @v
+            }
+            else
+            {
+                <span class="cell-empty">+</span>
+            }
+        </td>
+    };
+
+    private void StartAdd()
+    {
+        adding = true;
+        newName = addError = null;
+        newKind = CustomFieldKind.Text;
+    }
+
+    private async Task OnAddKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddColumnAsync();
+    }
+
+    private async Task AddColumnAsync()
+    {
+        (var field, addError) = await Inventory.AddCustomFieldAsync(newName ?? "", newKind);
+        if (field is null) return;
+        adding = false;
+        fields = await Inventory.GetCustomFieldsAsync();
+    }
+
+    private void StartEdit(int productId, int fieldId, string? current)
+    {
+        if (editing is { } e && e.ProductId == productId && e.FieldId == fieldId) return;
+        cellError = null;
+        editing = (productId, fieldId);
+        editValue = current;
+        focusPending = true;
+    }
+
+    private async Task OnEditKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SaveEditAsync();
+        else if (e.Key == "Escape") editing = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (editing is not { } e) return;
+        editing = null;
+        cellError = await Inventory.SetFieldValueAsync(e.ProductId, e.FieldId, editValue);
+    }
+}

@@ -1,0 +1,20 @@
+@page "/settings"
+
+<PageTitle>Settings · Inventory</PageTitle>
+
+<div class="page-header"><h1>Settings</h1></div>
+
+<ul class="list-card card-surface">
+    <li><a class="list-link" href="settings/categories"><Icon Name="folder" /> <span>Categories</span><Icon Name="chevron" Size="18" Class="chev" /></a></li>
+    <li><a class="list-link" href="settings/columns"><Icon Name="grid" /> <span>Chart columns</span><Icon Name="chevron" Size="18" Class="chev" /></a></li>
+    <li><a class="list-link" href="settings/filaments"><Icon Name="spool" /> <span>Filament types</span><Icon Name="chevron" Size="18" Class="chev" /></a></li>
+    <li><a class="list-link" href="expenses"><Icon Name="receipt" /> <span>Expenses</span><Icon Name="chevron" Size="18" Class="chev" /></a></li>
+    <li><a class="list-link" href="history"><Icon Name="clock" /> <span>History</span><Icon Name="chevron" Size="18" Class="chev" /></a></li>
+</ul>
+
+<AuthorizeView>
+    <div class="card-surface signed-in mt-3">
+        <span class="muted small">Signed in as <strong class="text-body">@context.User.Identity?.Name</strong></span>
+        <SignOutButton ButtonClass="btn btn-outline-danger btn-sm">Sign out</SignOutButton>
+    </div>
+</AuthorizeView>

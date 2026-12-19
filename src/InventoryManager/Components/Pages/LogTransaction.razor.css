@@ -1,0 +1,74 @@
+.lines {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.line {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    padding: .75rem 0;
+}
+
+    .line + .line {
+        border-top: 1px solid var(--border);
+    }
+
+    .line:first-child {
+        padding-top: 0;
+    }
+
+.line-product {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+.min-w-0 {
+    min-width: 0;
+}
+
+.line-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+
+.stepper {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+    .stepper input {
+        width: 5rem;
+        text-align: center;
+        font-weight: 700;
+    }
+
+    .stepper .btn-light {
+        background: var(--surface-2);
+        border-color: transparent;
+        color: var(--text);
+    }
+
+.price {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+
+    .price input {
+        width: 7rem;
+    }
+
+.total-line {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--border);
+    font-size: 1.1rem;
+}

@@ -1,0 +1,53 @@
+@page "/"
+@inherits LivePage
+
+<PageTitle>Inventory</PageTitle>
+
+<div class="page-header">
+    <h1>Inventory</h1>
+</div>
+
+<div class="quick">
+    <a class="quick-btn made" href="log?type=Made"><Icon Name="plus" Size="22" /><span>Add to inventory</span></a>
+    <a class="quick-btn sold" href="log?type=Sold"><Icon Name="cash" Size="22" /><span>Record sale</span></a>
+</div>
+
+<div class="tiles">
+    <a class="tile card-surface" href="chart">
+        <span class="tile-icon"><Icon Name="chart" /></span>
+        <span class="tile-text"><strong>Chart</strong><span class="muted small">@(t is null ? "" : $"{rows} rows")</span></span>
+        <Icon Name="chevron" Size="18" Class="chev" />
+    </a>
+    <a class="tile card-surface" href="categories">
+        <span class="tile-icon"><Icon Name="folder" /></span>
+        <span class="tile-text"><strong>Categories</strong><span class="muted small">Browse by category</span></span>
+        <Icon Name="chevron" Size="18" Class="chev" />
+    </a>
+    <a class="tile card-surface" href="sections">
+        <span class="tile-icon"><Icon Name="grid" /></span>
+        <span class="tile-text"><strong>Sections</strong><span class="muted small">By price and stock</span></span>
+        <Icon Name="chevron" Size="18" Class="chev" />
+    </a>
+    <a class="tile card-surface" href="totals">
+        <span class="tile-icon"><Icon Name="sum" /></span>
+        <span class="tile-text"><strong>Totals</strong><span class="muted small">@(t is null ? "" : $"{Fmt.Money(t.Gross)} sold · {Fmt.Num(t.InStock)} in stock")</span></span>
+        <Icon Name="chevron" Size="18" Class="chev" />
+    </a>
+</div>
+
+<div class="quick-links">
+    <a href="products/new"><Icon Name="plus" Size="16" /> Add product</a>
+    <a href="expenses"><Icon Name="receipt" Size="16" /> Add expense</a>
+</div>
+
+@code {
+    private InventoryTotals? t;
+    private int rows;
+
+    protected override async Task LoadAsync()
+    {
+        var chart = await Inventory.GetMainChartAsync();
+        rows = chart.Rows.Count;
+        t = InventoryTotals.From(chart.Products);
+    }
+}

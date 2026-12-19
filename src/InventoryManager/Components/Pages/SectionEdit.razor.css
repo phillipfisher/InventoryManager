@@ -1,0 +1,29 @@
+.pick-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 22rem;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+    .pick-list li + li {
+        border-top: 1px solid var(--border);
+    }
+
+    .pick-list label {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        min-height: 48px;
+        padding: .35rem .75rem;
+        cursor: pointer;
+    }
+
+    .pick-list .form-check-input {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin: 0;
+        flex-shrink: 0;
+    }

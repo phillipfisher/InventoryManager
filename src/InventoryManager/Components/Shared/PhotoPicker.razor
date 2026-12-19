@@ -1,0 +1,42 @@
+@* Photo field: shows the current picture and opens the phone's native camera / photo library picker. *@
+@inject PhotoStore Photos
+
+<div class="photo-picker">
+    <ProductPhoto FileName="@Value" Size="@Size" />
+    <div class="d-flex flex-column gap-1">
+        <label class="btn btn-outline-secondary btn-sm">
+            <Icon Name="camera" Size="16" /> <span>@(Value is null ? "Add photo" : "Change photo")</span>
+            <InputFile OnChange="OnSelected" accept="image/*" class="visually-hidden" />
+        </label>
+        @if (Value is not null)
+        {
+            <button type="button" class="btn btn-link btn-sm text-danger p-0" @onclick="() => ValueChanged.InvokeAsync(null)">Remove photo</button>
+        }
+        @if (uploading) { <span class="muted small">Uploading…</span> }
+        @if (error is not null) { <span class="validation-message">@error</span> }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public int Size { get; set; } = 72;
+
+    private bool uploading;
+    private string? error;
+
+    private async Task OnSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+        uploading = true;
+        try
+        {
+            var resized = await e.File.RequestImageFileAsync("image/jpeg", 1000, 1000);
+            await using var stream = resized.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var name = await Photos.SaveAsync(stream);
+            await ValueChanged.InvokeAsync(name);
+        }
+        catch (Exception ex) { error = "Couldn't upload that photo: " + ex.Message; }
+        finally { uploading = false; }
+    }
+}

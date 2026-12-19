@@ -1,0 +1,178 @@
+@page "/settings/categories"
+@inherits LivePage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<InventoryDbContext> DbFactory
+
+<PageTitle>Categories · Settings</PageTitle>
+
+<div class="page-header">
+    <h1>Categories</h1>
+    @if (edit is null)
+    {
+        <button class="btn btn-primary" @onclick="() => StartEdit(null)"><Icon Name="plus" Size="18" /> <span>Add</span></button>
+    }
+</div>
+<p class="muted small"><a href="settings">Settings</a> › Categories. Categories can be nested: give one a parent to make it a subcategory.</p>
+
+@if (edit is not null)
+{
+    <div class="card-surface form-card mb-3">
+        <h2 class="h6 fw-bold mb-3">@(edit.Id == 0 ? "New category" : "Edit category")</h2>
+        <PhotoPicker @bind-Value="edit.PhotoFileName" Size="64" />
+        <div class="form-grid mt-3">
+            <div>
+                <label class="form-label" for="cname">Name</label>
+                <input id="cname" class="form-control" @bind="edit.Name" autocomplete="off" />
+            </div>
+            <div>
+                <label class="form-label" for="cparent">Parent</label>
+                <select id="cparent" class="form-select" value="@edit.ParentId" @onchange="e => edit.ParentId = int.TryParse(e.Value?.ToString(), out var v) ? v : null">
+                    <option value="">— none (main category) —</option>
+                    @foreach (var n in tree.Where(n => !blocked.Contains(n.Category.Id)))
+                    {
+                        <option value="@n.Category.Id">@CategoryTree.Indent(n.Depth)@n.Category.Name</option>
+                    }
+                </select>
+            </div>
+            <label class="span-2 d-flex align-items-start gap-2 mt-1" style="cursor:pointer">
+                <input type="checkbox" class="form-check-input mt-1" style="width:1.3rem;height:1.3rem" @bind="edit.ShowOnMainChart" />
+                <span>
+                    <span class="strong d-block">Show on main chart as one row</span>
+                    <span class="muted small">Everything in this category (and its subcategories) is combined into a single row on the main chart.</span>
+                </span>
+            </label>
+        </div>
+        @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+        <div class="form-actions">
+            <button class="btn btn-outline-secondary" @onclick="() => edit = null">Cancel</button>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+}
+
+@if (tree.Count == 0)
+{
+    <div class="card-surface empty-note">No categories yet.</div>
+}
+else
+{
+    <ul class="list-card card-surface">
+        @foreach (var n in tree)
+        {
+            var c = n.Category;
+            <li class="cat-row" style="padding-left:@(1 + n.Depth * 1.5)rem" @key="c.Id">
+                @if (n.Depth > 0) { <span class="muted">↳</span> }
+                @if (c.PhotoFileName is not null) { <ProductPhoto FileName="@c.PhotoFileName" Size="32" /> }
+                <span class="flex-grow-1 @(n.Depth == 0 ? "strong" : "")">
+                    @c.Name
+                    @if (c.ShowOnMainChart) { <span class="badge rounded-pill text-bg-primary ms-1">1 row on chart</span> }
+                </span>
+                <span class="muted small">@(counts.GetValueOrDefault(c.Id)) items</span>
+                <button class="btn btn-icon btn-link muted" title="Move up" @onclick="() => MoveAsync(c, -1)">↑</button>
+                <button class="btn btn-icon btn-link muted" title="Move down" @onclick="() => MoveAsync(c, 1)">↓</button>
+                <button class="btn btn-sm btn-link" @onclick="() => StartEdit(c)">Edit</button>
+                <button class="btn btn-icon btn-link muted" title="Delete" @onclick="() => confirmId = c.Id"><Icon Name="trash" Size="18" /></button>
+            </li>
+            @if (confirmId == c.Id)
+            {
+                <li class="confirm-row">
+                    <span>Delete “@c.Name”? Its subcategories move up a level and its products become uncategorized.</span>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => confirmId = null">Keep</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(c.Id)">Delete</button>
+                </li>
+            }
+        }
+    </ul>
+}
+
+@code {
+    private sealed class EditModel
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int? ParentId { get; set; }
+        public bool ShowOnMainChart { get; set; }
+        public string? PhotoFileName { get; set; }
+    }
+
+    private List<CategoryTree.Node> tree = [];
+    private Dictionary<int, int> counts = [];
+    private EditModel? edit;
+    private HashSet<int> blocked = [];
+    private int? confirmId;
+    private string? error;
+
+    protected override async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var cats = await db.Categories.AsNoTracking().ToListAsync();
+        tree = CategoryTree.Flatten(cats);
+        counts = await db.Products.Where(p => p.CategoryId != null && !p.IsArchived)
+            .GroupBy(p => p.CategoryId!.Value).Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N);
+    }
+
+    private void StartEdit(Category? c)
+    {
+        error = null;
+        edit = c is null ? new EditModel() : new EditModel { Id = c.Id, Name = c.Name, ParentId = c.ParentId, ShowOnMainChart = c.ShowOnMainChart, PhotoFileName = c.PhotoFileName };
+        // A category can't become a child of itself or its own descendants.
+        blocked = c is null ? [] : CategoryTree.Subtree(tree.Select(n => n.Category), c.Id);
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        var name = edit!.Name.Trim();
+        if (name.Length == 0) { error = "Enter a name."; return; }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.Categories.AnyAsync(c => c.Name == name && c.ParentId == edit.ParentId && c.Id != edit.Id))
+        {
+            error = "A category with that name already exists there.";
+            return;
+        }
+        Category cat;
+        if (edit.Id == 0)
+        {
+            cat = new Category { SortOrder = (await db.Categories.Where(c => c.ParentId == edit.ParentId).MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1 };
+            db.Categories.Add(cat);
+        }
+        else
+        {
+            cat = await db.Categories.FirstAsync(c => c.Id == edit.Id);
+        }
+        cat.Name = name;
+        cat.ParentId = edit.ParentId;
+        cat.ShowOnMainChart = edit.ShowOnMainChart;
+        cat.PhotoFileName = edit.PhotoFileName;
+        await db.SaveChangesAsync();
+        edit = null;
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task MoveAsync(Category c, int dir)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var siblings = await db.Categories.Where(x => x.ParentId == c.ParentId).ToListAsync();
+        siblings = siblings.OrderBy(x => x.SortOrder).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var i = siblings.FindIndex(x => x.Id == c.Id);
+        var j = i + dir;
+        if (j < 0 || j >= siblings.Count) return;
+        (siblings[i], siblings[j]) = (siblings[j], siblings[i]);
+        for (var k = 0; k < siblings.Count; k++) siblings[k].SortOrder = k + 1;
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        confirmId = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var cat = await db.Categories.Include(c => c.Children).Include(c => c.Products).FirstAsync(c => c.Id == id);
+        foreach (var child in cat.Children) child.ParentId = cat.ParentId;
+        foreach (var p in cat.Products) p.CategoryId = null;
+        db.Categories.Remove(cat);
+        await db.SaveChangesAsync();
+        await Notifier.NotifyAsync();
+    }
+}

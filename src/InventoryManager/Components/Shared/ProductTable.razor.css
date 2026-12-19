@@ -1,0 +1,278 @@
+/* The chart scrolls inside its own box so the header row can stick (top) and the
+   picture + name columns can stick (left) while scrolling in either direction. */
+.chart {
+    overflow: auto;
+    /* Fill the screen below the header, but never shrink below ~15rem (phone in landscape). */
+    max-height: max(15rem, calc(100dvh - var(--chart-offset, 11rem)));
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .9rem;
+}
+
+th, td {
+    padding: .55rem .75rem;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2);
+    font-size: .75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--text-muted);
+    text-align: left;
+}
+
+    thead th button {
+        all: unset;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: .2rem;
+        min-height: 32px;
+    }
+
+    thead th.sorted {
+        color: var(--accent);
+    }
+
+.arrow {
+    display: inline-block;
+    width: .8em;
+}
+
+.sticky-col {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+.sticky-col-2 {
+    left: 64px; /* width of the picture column */
+}
+
+thead th.sticky-col {
+    z-index: 3;
+}
+
+.col-pic {
+    width: 64px;
+    min-width: 64px;
+    max-width: 64px;
+    padding-top: .35rem;
+    padding-bottom: .35rem;
+}
+
+.col-name {
+    font-weight: 600;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 1px 0 0 var(--border);
+}
+
+.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+thead th.num button {
+    justify-content: flex-end;
+    width: 100%;
+}
+
+.strong {
+    font-weight: 700;
+}
+
+.out {
+    color: var(--danger);
+}
+
+td.open {
+    cursor: pointer;
+}
+
+/* Tap In stock / Sold to add one */
+td.quick {
+    cursor: pointer;
+    user-select: none;
+}
+
+    td.quick:hover,
+    td.quick:active {
+        box-shadow: inset 0 0 0 2px var(--accent-soft);
+        color: var(--accent);
+    }
+
+    tbody tr:hover td {
+        background: var(--surface-2);
+    }
+
+    tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+@media (max-width: 767.98px) {
+    table {
+        font-size: .85rem;
+    }
+
+    th, td {
+        padding: .5rem .55rem;
+    }
+
+    .col-pic {
+        width: 56px;
+        min-width: 56px;
+        max-width: 56px;
+    }
+
+    .sticky-col-2 {
+        left: 56px;
+    }
+
+    .col-name {
+        max-width: 9rem;
+    }
+}
+
+.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .5rem;
+    padding: 2.5rem 1rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+    .empty p {
+        margin: 0;
+    }
+
+@media (max-width: 767.98px) {
+    .pic-label {
+        display: none;
+    }
+}
+
+/* Rolled-up category rows */
+.pic-wrap {
+    position: relative;
+    display: inline-block;
+}
+
+.stack-badge {
+    position: absolute;
+    right: -6px;
+    bottom: -4px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: .7rem;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--surface);
+}
+
+.group-tag {
+    display: block;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.group-row td {
+    background: color-mix(in srgb, var(--accent-soft) 35%, var(--surface));
+}
+
+@media (max-height: 500px) {
+    .chart {
+        max-height: calc(100dvh - var(--appbar-h) - var(--tabbar-h) - env(safe-area-inset-bottom) - 4.5rem);
+        min-height: 9rem;
+    }
+}
+
+/* ----- Custom columns ----- */
+.add-col {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .75rem;
+    margin-bottom: .75rem;
+}
+
+    .add-col input {
+        flex: 1 1 12rem;
+    }
+
+    .add-col select {
+        flex: 0 0 8rem;
+    }
+
+.col-add {
+    width: 52px;
+    min-width: 52px;
+    text-align: center;
+}
+
+.add-btn {
+    all: unset;
+    cursor: pointer;
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+th.custom {
+    color: var(--accent);
+}
+
+td.editable {
+    cursor: text;
+    min-width: 6rem;
+}
+
+    td.editable:hover {
+        box-shadow: inset 0 0 0 1px var(--border);
+    }
+
+.cell-empty {
+    color: var(--border);
+    font-weight: 700;
+}
+
+.cell-input {
+    width: 100%;
+    min-width: 6rem;
+    padding: .25rem .4rem;
+    font-size: 16px; /* stop iOS zoom */
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    outline: none;
+}
+

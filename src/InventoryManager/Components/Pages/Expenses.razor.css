@@ -1,0 +1,15 @@
+.total-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: .85rem 1rem;
+    margin-bottom: .75rem;
+}
+
+    .total-bar strong {
+        font-size: 1.25rem;
+    }
+
+.min-w-0 {
+    min-width: 0;
+}
