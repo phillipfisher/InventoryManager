@@ -1,0 +1,28 @@
+# Stand-alone deployment: builds Inventory Manager straight from GitHub.
+# No checkout needed. Put this folder on the server, edit .env if you like, then:
+#   docker compose up -d --build
+# Running that again later pulls the latest code from GitHub, rebuilds and restarts.
+
+name: inventory
+
+services:
+  inventory:
+    build:
+      # Docker fetches the repo at this branch/tag itself (public repo, no credentials needed).
+      context: ${GIT_REPO}#${GIT_REF}
+    image: inventory-manager:${GIT_REF}
+    container_name: ${CONTAINER_NAME}
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - TimeZone=${TIME_ZONE}
+    volumes:
+      - ${DATA_DIR}:/data
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

@@ -430,3 +430,7 @@ App_Data/
 
 # Docker compose host data folder
 /data/
+
+# The setup folder's .env holds only non-secret settings
+!setup/.env
+setup/data/
