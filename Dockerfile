@@ -10,7 +10,7 @@ RUN dotnet restore src/InventoryManager/InventoryManager.csproj
 
 COPY src/ src/
 RUN dotnet publish src/InventoryManager/InventoryManager.csproj \
-    -c Release -o /app/publish --no-restore /p:UseAppHost=false
+    -c Release -o /app/publish /p:UseAppHost=false
 
 # ---- Runtime -----------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
