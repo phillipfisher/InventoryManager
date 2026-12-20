@@ -64,15 +64,7 @@ else if (loaded)
         <DataAnnotationsValidator />
 
         <div class="photo-field">
-            <ProductPhoto FileName="@(pendingPhoto ?? form.PhotoFileName)" Size="96" />
-            <div>
-                <label class="btn btn-outline-secondary">
-                    <Icon Name="camera" Size="18" /> <span>@(form.PhotoFileName is null && pendingPhoto is null ? "Add photo" : "Change photo")</span>
-                    <InputFile OnChange="OnPhotoSelected" accept="image/*" class="visually-hidden" />
-                </label>
-                @if (photoError is not null) { <div class="validation-message">@photoError</div> }
-                @if (uploading) { <div class="muted small">Uploading…</div> }
-            </div>
+            <PhotoPicker Value="@(photoChanged ? pendingPhoto : form.PhotoFileName)" ValueChanged="OnPhotoChanged" Size="96" />
         </div>
 
         <div class="form-grid">
@@ -93,7 +85,7 @@ else if (loaded)
                 </InputSelect>
                 @if (filaments.Count == 0)
                 {
-                    <div class="small muted mt-1"><a href="filaments">Add filament types</a> to estimate cost.</div>
+                    <div class="small muted mt-1"><a href="settings/filaments">Add filament types</a> to estimate cost.</div>
                 }
             </div>
 
@@ -267,7 +259,7 @@ else if (loaded)
     private List<Product> existing = [];
     private bool addToCategory;
     private bool hasHistory, loaded, notFound, uploading;
-    private string? pendingPhoto, photoError, error;
+    private string? pendingPhoto, error;
 
     private decimal EstimatedCost =>
         form.Grams * (filaments.FirstOrDefault(f => f.Id == form.FilamentTypeId)?.CostPerGram ?? 0m);
@@ -315,23 +307,14 @@ else if (loaded)
         loaded = true;
     }
 
-    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    // A new or removed photo only takes effect on Save. An upload replaced before saving is deleted.
+    private bool photoChanged;
+
+    private void OnPhotoChanged(string? name)
     {
-        photoError = null;
-        uploading = true;
-        try
-        {
-            // Resize in the browser before upload — phone photos are huge.
-            var resized = await e.File.RequestImageFileAsync("image/jpeg", 1000, 1000);
-            await using var stream = resized.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
-            if (pendingPhoto is not null) Photos.Delete(pendingPhoto);
-            pendingPhoto = await Photos.SaveAsync(stream);
-        }
-        catch (Exception ex)
-        {
-            photoError = "Couldn't upload that photo: " + ex.Message;
-        }
-        finally { uploading = false; }
+        if (photoChanged && pendingPhoto is not null && pendingPhoto != name) Photos.Delete(pendingPhoto);
+        pendingPhoto = name;
+        photoChanged = true;
     }
 
     private void OnExistingChosen(ChangeEventArgs e)
@@ -363,12 +346,13 @@ else if (loaded)
             p.Price = form.Price;
             p.ShowOnMainChart = form.ShowOnMainChart;
             p.CategoryId = addToCategory ? form.CategoryId : null;
-            if (pendingPhoto is not null)
+            if (photoChanged && pendingPhoto != p.PhotoFileName)
             {
                 Photos.Delete(p.PhotoFileName);
                 p.PhotoFileName = pendingPhoto;
-                pendingPhoto = null;
             }
+            photoChanged = false;
+            pendingPhoto = null;
 
             await db.SaveChangesAsync();
             foreach (var f in customFields)

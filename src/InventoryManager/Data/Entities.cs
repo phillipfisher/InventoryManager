@@ -135,6 +135,9 @@ public class Category : AuditedEntity
     /// <summary>Show this category on the main chart as one combined row (its products are rolled up).</summary>
     public bool ShowOnMainChart { get; set; }
 
+    /// <summary>Keeps everything in this category (and its subcategories) off the main chart and out of Totals.</summary>
+    public bool HideFromMainChart { get; set; }
+
     public List<Product> Products { get; set; } = [];
 }
 

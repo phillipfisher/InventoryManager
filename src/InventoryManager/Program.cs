@@ -106,6 +106,7 @@ using (var scope = app.Services.CreateScope())
     // WAL gives better concurrency for a web app; the setting is persisted in the db file.
     await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
     if (app.Environment.IsDevelopment() && !cliMode) await DevSeed.RunAsync(db, scope.ServiceProvider.GetRequiredService<UserService>());
+    if (!cliMode) await DefaultData.EnsureFilamentTypesAsync(db);
 }
 
 if (cliMode)
@@ -138,8 +139,28 @@ app.MapGet("/photos/{name}", (string name, PhotoStore photos, HttpContext ctx) =
     var path = Path.Combine(photos.Directory, Path.GetFileName(name));
     if (!File.Exists(path)) return Results.NotFound();
     ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-    return Results.File(path, "image/jpeg");
+    return Results.File(path, PhotoStore.ContentType(path));
 });
+
+// Photo upload as a plain HTTP request (see wwwroot/photo-upload.js). The custom header can't be
+// sent cross-site without a CORS preflight, and the auth cookie is SameSite=Lax, which blocks CSRF.
+app.MapPost("/photos/upload", async (HttpContext ctx, PhotoStore photos) =>
+{
+    if (!ctx.Request.Headers.ContainsKey("X-Requested-With")) return Results.BadRequest("Missing header.");
+    const int maxBytes = 10 * 1024 * 1024;
+    using var buffer = new MemoryStream();
+    var chunk = new byte[81920];
+    int read;
+    while ((read = await ctx.Request.Body.ReadAsync(chunk, ctx.RequestAborted)) > 0)
+    {
+        buffer.Write(chunk, 0, read);
+        if (buffer.Length > maxBytes) return Results.BadRequest("That photo is too large (10 MB max).");
+    }
+    var ext = PhotoStore.SniffExtension(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+    if (ext is null) return Results.BadRequest("That file isn't a JPEG, PNG or WebP image.");
+    buffer.Position = 0;
+    return Results.Ok(new { name = await photos.SaveAsync(buffer, ext) });
+}).DisableAntiforgery();
 
 app.MapPost("/logout", async (HttpContext ctx) =>
 {

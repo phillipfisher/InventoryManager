@@ -95,11 +95,21 @@ public sealed class InventoryService(IDbContextFactory<InventoryDbContext> dbFac
             return found;
         }
 
+        // True when the category or any parent is set to stay off the main chart.
+        bool Hidden(int? categoryId)
+        {
+            var guard = 0;
+            for (var id = categoryId; id is int i && categories.TryGetValue(i, out var c) && guard++ < 50; id = c.ParentId)
+                if (c.HideFromMainChart) return true;
+            return false;
+        }
+
         var rows = new List<ChartRow>();
         var included = new List<ProductSummary>();
         var groups = new Dictionary<int, (Category Cat, List<ProductSummary> Members)>();
         foreach (var s in all)
         {
+            if (Hidden(s.Product.CategoryId)) continue;
             if (RollupFor(s.Product.CategoryId) is { } cat)
             {
                 if (!groups.TryGetValue(cat.Id, out var g)) groups[cat.Id] = g = (cat, []);

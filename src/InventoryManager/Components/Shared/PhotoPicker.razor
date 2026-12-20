@@ -1,18 +1,20 @@
-@* Photo field: shows the current picture and opens the phone's native camera / photo library picker. *@
-@inject PhotoStore Photos
+@* Photo field: shows the current picture and opens the phone's native camera / photo library picker.
+   The upload is plain HTTP (wwwroot/photo-upload.js) so it survives iOS pausing the page while the
+   camera is open. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 <div class="photo-picker">
     <ProductPhoto FileName="@Value" Size="@Size" />
-    <div class="d-flex flex-column gap-1">
-        <label class="btn btn-outline-secondary btn-sm">
-            <Icon Name="camera" Size="16" /> <span>@(Value is null ? "Add photo" : "Change photo")</span>
-            <InputFile OnChange="OnSelected" accept="image/*" class="visually-hidden" />
+    <div class="d-flex flex-column gap-1 align-items-start">
+        <label class="btn btn-outline-secondary @(uploading ? "disabled" : "")">
+            <Icon Name="camera" Size="18" /> <span>@(uploading ? "Uploading…" : Value is null ? "Add photo" : "Change photo")</span>
+            <input type="file" accept="image/*" class="visually-hidden" @ref="input" />
         </label>
-        @if (Value is not null)
+        @if (Value is not null && !uploading)
         {
             <button type="button" class="btn btn-link btn-sm text-danger p-0" @onclick="() => ValueChanged.InvokeAsync(null)">Remove photo</button>
         }
-        @if (uploading) { <span class="muted small">Uploading…</span> }
         @if (error is not null) { <span class="validation-message">@error</span> }
     </div>
 </div>
@@ -22,21 +24,45 @@
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
     [Parameter] public int Size { get; set; } = 72;
 
+    private ElementReference input;
+    private DotNetObjectReference<PhotoPicker>? self;
     private bool uploading;
     private string? error;
 
-    private async Task OnSelected(InputFileChangeEventArgs e)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        error = null;
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("inventoryPhoto.attach", input, self);
+    }
+
+    [JSInvokable]
+    public Task PhotoUploading()
+    {
         uploading = true;
-        try
-        {
-            var resized = await e.File.RequestImageFileAsync("image/jpeg", 1000, 1000);
-            await using var stream = resized.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
-            var name = await Photos.SaveAsync(stream);
-            await ValueChanged.InvokeAsync(name);
-        }
-        catch (Exception ex) { error = "Couldn't upload that photo: " + ex.Message; }
-        finally { uploading = false; }
+        error = null;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task PhotoUploaded(string name)
+    {
+        uploading = false;
+        await ValueChanged.InvokeAsync(name);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task PhotoFailed(string message)
+    {
+        uploading = false;
+        error = "Couldn't upload that photo: " + message;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        self?.Dispose();
+        return ValueTask.CompletedTask;
     }
 }

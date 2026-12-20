@@ -34,13 +34,20 @@
                     }
                 </select>
             </div>
-            <label class="span-2 d-flex align-items-start gap-2 mt-1" style="cursor:pointer">
-                <input type="checkbox" class="form-check-input mt-1" style="width:1.3rem;height:1.3rem" @bind="edit.ShowOnMainChart" />
-                <span>
-                    <span class="strong d-block">Show on main chart as one row</span>
-                    <span class="muted small">Everything in this category (and its subcategories) is combined into a single row on the main chart.</span>
-                </span>
-            </label>
+            <fieldset class="span-2 mt-1">
+                <legend class="form-label">On the main chart</legend>
+                @foreach (var (mode, title, hint) in ChartModes)
+                {
+                    <label class="d-flex align-items-start gap-2 mb-2" style="cursor:pointer">
+                        <input type="radio" name="chartmode" class="form-check-input mt-1" style="width:1.3rem;height:1.3rem"
+                               checked="@(edit.Mode == mode)" @onchange="() => edit.Mode = mode" />
+                        <span>
+                            <span class="strong d-block">@title</span>
+                            <span class="muted small">@hint</span>
+                        </span>
+                    </label>
+                }
+            </fieldset>
         </div>
         @if (error is not null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
         <div class="form-actions">
@@ -65,7 +72,8 @@ else
                 @if (c.PhotoFileName is not null) { <ProductPhoto FileName="@c.PhotoFileName" Size="32" /> }
                 <span class="flex-grow-1 @(n.Depth == 0 ? "strong" : "")">
                     @c.Name
-                    @if (c.ShowOnMainChart) { <span class="badge rounded-pill text-bg-primary ms-1">1 row on chart</span> }
+                    @if (c.HideFromMainChart) { <span class="badge rounded-pill text-bg-secondary ms-1">not on chart</span> }
+                    else if (c.ShowOnMainChart) { <span class="badge rounded-pill text-bg-primary ms-1">1 row on chart</span> }
                 </span>
                 <span class="muted small">@(counts.GetValueOrDefault(c.Id)) items</span>
                 <button class="btn btn-icon btn-link muted" title="Move up" @onclick="() => MoveAsync(c, -1)">↑</button>
@@ -86,12 +94,21 @@ else
 }
 
 @code {
+    public enum ChartMode { EachProduct, OneRow, Hidden }
+
+    private static readonly (ChartMode Mode, string Title, string Hint)[] ChartModes =
+    [
+        (ChartMode.EachProduct, "Each product on its own row", "Products show individually (if their own “Add to main chart” box is ticked)."),
+        (ChartMode.OneRow, "Combined into one row", "Everything in this category and its subcategories becomes a single row."),
+        (ChartMode.Hidden, "Not on the main chart", "Nothing in this category or its subcategories shows on the main chart or counts in Totals. It still shows under Categories and Sections."),
+    ];
+
     private sealed class EditModel
     {
         public int Id { get; set; }
         public string Name { get; set; } = "";
         public int? ParentId { get; set; }
-        public bool ShowOnMainChart { get; set; }
+        public ChartMode Mode { get; set; } = ChartMode.EachProduct;
         public string? PhotoFileName { get; set; }
     }
 
@@ -115,7 +132,7 @@ else
     private void StartEdit(Category? c)
     {
         error = null;
-        edit = c is null ? new EditModel() : new EditModel { Id = c.Id, Name = c.Name, ParentId = c.ParentId, ShowOnMainChart = c.ShowOnMainChart, PhotoFileName = c.PhotoFileName };
+        edit = c is null ? new EditModel() : new EditModel { Id = c.Id, Name = c.Name, ParentId = c.ParentId, Mode = c.HideFromMainChart ? ChartMode.Hidden : c.ShowOnMainChart ? ChartMode.OneRow : ChartMode.EachProduct, PhotoFileName = c.PhotoFileName };
         // A category can't become a child of itself or its own descendants.
         blocked = c is null ? [] : CategoryTree.Subtree(tree.Select(n => n.Category), c.Id);
     }
@@ -143,7 +160,8 @@ else
         }
         cat.Name = name;
         cat.ParentId = edit.ParentId;
-        cat.ShowOnMainChart = edit.ShowOnMainChart;
+        cat.ShowOnMainChart = edit.Mode == ChartMode.OneRow;
+        cat.HideFromMainChart = edit.Mode == ChartMode.Hidden;
         cat.PhotoFileName = edit.PhotoFileName;
         await db.SaveChangesAsync();
         edit = null;
